@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>Life Intel</title>
+<style>
+:root{--bg:#e9eeec;--card:#fff;--ink:#17211d;--soft:#56645e;--line:#cfd8d4;--go:#1d5644;--go-ink:#fff;--late:#a8321f;--late-bg:#fbe9e5;--mark:#dcebe4;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#101614;--card:#1a2320;--ink:#e8efec;--soft:#9fb0a9;--line:#33403b;--go:#7fcbb0;--go-ink:#0d1f18;--late:#ff9d8a;--late-bg:#3a201b;--mark:#22362e;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.4 system-ui,-apple-system,Roboto,sans-serif;padding:16px 14px 96px}
+main{max-width:480px;margin:0 auto}
+h1{font-size:26px;line-height:1.2;margin:4px 0 2px;letter-spacing:-.01em}
+h2{font-size:19px;margin:0 0 12px}
+p{margin:0}
+.soft{color:var(--soft);font-size:15px}
+section{background:var(--card);border-radius:14px;padding:16px;margin-top:14px}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;min-height:48px;border-radius:10px;border:1px solid var(--line);background:transparent;padding:8px 14px}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--go);outline-offset:2px}
+button:disabled{opacity:.45;cursor:default}
+.go{background:var(--go);color:var(--go-ink);border-color:var(--go);font-weight:650}
+.wide{width:100%}
+.nights{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:12px}
+.nights div{background:var(--card);border-radius:9px;padding:7px 0;text-align:center;font-size:13px;color:var(--soft)}
+.nights div.me{background:var(--go);color:var(--go-ink)}
+.nights b{display:block;font-size:15px}
+.pick{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
+.pick button[aria-pressed=true]{background:var(--mark);border-color:var(--go);font-weight:650}
+.step{display:flex;gap:8px;margin-top:8px}
+.step button{flex:1;min-height:62px;font-size:19px;text-align:left;padding:0 18px}
+.step input{width:158px;flex:none}
+input,select,textarea{width:100%;min-height:48px;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:9px 12px}
+textarea{min-height:76px;resize:vertical;margin-top:10px;display:block}
+label{display:block;font-size:15px;color:var(--soft);margin-top:10px}
+label input,label select{margin-top:4px;color:var(--ink);font-size:17px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.two>*{min-width:0}
+.two input{padding-left:8px;padding-right:8px;min-width:0}
+.row button{color:var(--ink)}
+.row{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
+.row:first-child{border-top:0;padding-top:0}
+.row>div{flex:1;min-width:0;overflow-wrap:anywhere}
+.late{color:var(--late);font-weight:600}
+.form{background:var(--bg);border-radius:10px;padding:4px 12px 12px;margin:0 0 10px}
+.form input,.form select{background:var(--card)}
+.form .go{margin-top:12px}
+.note{background:var(--late-bg);color:var(--late);border-radius:10px;padding:10px 14px;margin-top:12px;font-size:15px}
+.link{border:0;padding:8px 0;text-decoration:underline;color:var(--soft);min-height:44px}
+#toast{position:fixed;left:14px;right:14px;bottom:18px;max-width:480px;margin:auto;background:var(--ink);color:var(--bg);border-radius:12px;padding:14px 16px;display:none}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main id="connect" hidden>
+  <h1>Connect this phone</h1>
+  <p class="soft">You only do this once per phone. Both come from your Apps Script project.</p>
+  <section>
+    <label style="margin-top:0">Web app link (ends in /exec)<input id="cUrl" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+    <label>App key<input id="cKey" type="password" autocomplete="off"></label>
+    <button class="go wide" id="cSave" style="margin-top:14px">Connect</button>
+    <p id="cMsg" class="note" hidden></p>
+  </section>
+</main>
+<main id="app" hidden>
+  <h1 id="today">Loading</h1>
+  <p id="sub" class="soft">Getting your calendar.</p>
+  <div id="notes"></div>
+  <div id="nights" class="nights" aria-label="Whose night, next 7 days"></div>
+
+  <section>
+    <h2 id="tripTitle">Trip</h2>
+    <div id="setup">
+      <div class="pick" id="kind"></div>
+      <div class="pick" id="place"></div>
+      <input id="other" placeholder="Where?" aria-label="Where" hidden>
+    </div>
+    <p id="going" hidden style="font-weight:650"></p>
+    <div id="steps"></div>
+    <textarea id="note" placeholder="Note (optional)" aria-label="Trip note"></textarea>
+    <button id="saveNote" class="wide" style="margin-top:8px" hidden>Save note</button>
+    <button id="cancel" class="link" hidden>Cancel this trip</button>
+    <button id="fresh" class="wide" style="margin-top:8px" hidden>Start another trip</button>
+  </section>
+
+  <section>
+    <h2>Bills</h2>
+    <div id="bills" class="soft">Loading.</div>
+    <button id="addBill" class="wide">Add a bill</button>
+    <div id="billForm" class="form" style="margin-top:10px" hidden>
+      <label>What is it?<input id="bName"></label>
+      <div class="two"><label>Amount<input id="bAmt" inputmode="decimal"></label><label>Due<input id="bDue" type="date"></label></div>
+      <button class="go wide" id="bSave">Add bill</button>
+    </div>
+  </section>
+
+  <section>
+    <h2>Put on my calendar</h2>
+    <div class="pick" id="what"></div>
+    <div id="askedBox" hidden><p class="soft" style="margin-bottom:6px">Who asked?</p><div class="pick" id="asked" style="grid-template-columns:1fr 1fr 1fr"></div></div>
+    <div class="two"><label>First day<input id="dFrom" type="date"></label><label>Last day<input id="dTo" type="date"></label></div>
+    <button class="go wide" id="dSave" style="margin-top:12px">Add to calendar</button>
+    <div id="marks" style="margin-top:14px"></div>
+  </section>
+  <p id="ver" class="soft" style="text-align:center;margin-top:16px"></p>
+  <button id="forget" class="link" style="display:block;margin:0 auto">Disconnect this phone</button>
+</main>
+<div id="toast" role="status"></div>
+
+<script>
+var $ = function (id) { return document.getElementById(id); };
+var PAGE = '1.2';
+var S = null, N = null, trip = null, form = { kind: 'drop', place: '', what: '', asked: '' }, queue = load(), sending = false, toastT, link = get('li_link');
+
+function get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
+function put(k, v) { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } }
+/** Sends one request to the script. */
+function run(fn, q, ok, no) {
+  fetch(link.url, { method: 'POST', body: JSON.stringify({ key: link.key, fn: fn, q: q || {} }) })
+    .then(function (r) { return r.json(); }, function () { throw new Error('No connection'); })
+    .catch(function (e) { return { e: e.message === 'No connection' ? e.message : 'No connection to Google right now' }; })
+    .then(function (j) { if (j.key === false) { no(j.e); disconnected(); } else if (j.e) no(j.e); else ok(j.r); });
+}
+
+function load() { try { return JSON.parse(localStorage.getItem('li_queue') || '[]'); } catch (e) { return []; } }
+function store() { try { localStorage.setItem('li_queue', JSON.stringify(queue)); } catch (e) {} }
+function el(tag, attrs, text) { var n = document.createElement(tag); for (var k in attrs || {}) { if (k === 'on') n.onclick = attrs[k]; else n.setAttribute(k, attrs[k]); } if (text !== undefined) n.textContent = text; return n; }
+function say(t) { $('toast').textContent = t; $('toast').style.display = 'block'; clearTimeout(toastT); toastT = setTimeout(function () { $('toast').style.display = 'none'; }, 6000); }
+function noSignal(m) { return /^No connection/.test(m); }
+function clean(e) { return String(e && e.message || e).replace(/^(Error|Exception):\s*/, ''); }
+function call(fn, q, btn, ok) {
+  if (btn) btn.disabled = true;
+  run(fn, q, function (r) { if (btn) btn.disabled = false; ok(r); },
+    function (e) { if (btn) btn.disabled = false; var m = clean(e); say(noSignal(m) ? 'Couldn\'t reach Google, so I can\'t tell if that saved. Reload before you try again.' : m); });
+}
+function dayName(d, long) { return new Date(d + 'T12:00').toLocaleDateString('en-US', long ? { weekday: 'long', month: 'long', day: 'numeric' } : { weekday: 'short', month: 'short', day: 'numeric' }); }
+function clock(ms) { return new Date(ms).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }); }
+function t12(hm) { return clock(new Date(S.today + 'T' + hm).getTime()); }
+function choose(id, key, list, after) {
+  var box = $(id); box.textContent = '';
+  list.forEach(function (x) { box.appendChild(el('button', { type: 'button', 'aria-pressed': form[key] === x[0], on: function () { form[key] = x[0]; choose(id, key, list, after); after && after(); } }, x[1])); });
+}
+
+function show(s) {
+  S = s; names(s.names);
+  if (s.trip && !trip) { trip = s.trip; $('note').value = trip.note || ''; }
+  $('today').textContent = dayName(s.today, true);
+  $('sub').textContent = N.kid + (s.nights[0].who === 'Dad' ? ' is with you tonight' : " is at his mom's tonight") + (s.nights[0].swap ? ' (swap).' : '.') +
+    (s.ride && Date.now() < new Date(s.today + 'T' + s.ride.back).getTime() + 9e5 ? ' Your ride is at your house at ' + t12(s.ride.home) + ' and picks you up after at ' + t12(s.ride.back) + '.' : '');
+  var n = $('notes'); n.textContent = '';
+  if (!s.on) n.appendChild(el('p', { class: 'note' }, 'The script is off, so alarms and drop-offs won\'t update. Run turnOn in Apps Script.'));
+  if (s.stale) n.appendChild(el('p', { class: 'note' }, 'The app is using an older copy of the script. In Apps Script: Deploy, Manage deployments, Edit, New version.'));
+  else if (s.version !== PAGE) n.appendChild(el('p', { class: 'note' }, 'This page is version ' + PAGE + ' and the script is ' + s.version + '. Upload the newest index.html to GitHub.'));
+  s.problems.forEach(function (p) { n.appendChild(el('p', { class: 'note' }, p + '. Details are in the Life Intel Log.')); });
+  var g = $('nights'); g.textContent = '';
+  s.nights.forEach(function (x) { var d = el('div', { class: x.who === 'Dad' ? 'me' : '' }, new Date(x.day + 'T12:00').toLocaleDateString('en-US', { weekday: 'short' })); d.appendChild(el('b', {}, x.who === 'Dad' ? 'Me' : 'Mom')); g.appendChild(d); });
+  if (!$('dFrom').value) { $('dFrom').value = $('dTo').value = s.today; }
+  $('dFrom').min = $('dTo').min = s.today;
+  bills(); marks(); drawTrip();
+  $('ver').textContent = 'Version ' + s.version;
+}
+
+// ---- trips
+function drawTrip() {
+  if (!N) return;
+  var started = trip && (trip.left || trip.arrived || trip.done), pick = (trip || form).kind === 'pick', place = trip ? trip.place : form.place;
+  $('setup').hidden = !!started; $('going').hidden = !started;
+  $('going').textContent = started ? (pick ? 'Picking up ' + N.kid + ' from ' : 'Dropping ' + N.kid + ' at ') + place : '';
+  $('other').hidden = form.place !== 'Other';
+  $('cancel').hidden = !started || trip.done; $('fresh').hidden = !(trip && trip.done); $('saveNote').hidden = !started;
+  var names = { left: 'Leaving', arrived: 'Arrived', done: pick ? 'Picked up' : 'Dropped' }, box = $('steps'), next = !trip ? 'left' : trip.done ? '' : trip.arrived ? 'done' : trip.left ? 'arrived' : 'left';
+  box.textContent = '';
+  ['left', 'arrived', 'done'].forEach(function (k) {
+    var at = trip && trip[k], r = el('div', { class: 'step' });
+    var b = el('button', { type: 'button', class: k === next ? 'go' : '', on: function () { tap(k, Date.now()); } }, names[k]);
+    if (at) b.disabled = true;
+    r.appendChild(b);
+    if (at) {
+      var d = new Date(at), i = el('input', { type: 'time', 'aria-label': names[k] + ' time, tap to correct' });
+      i.value = ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
+      i.onchange = function () { if (!i.value) return; var x = new Date(at); x.setHours(+i.value.slice(0, 2), +i.value.slice(3), 0, 0); tap(k, x.getTime(), true); };
+      r.appendChild(i);
+    }
+    box.appendChild(r);
+  });
+}
+function tap(step, at, byHand) {
+  if (!trip) {
+    var place = form.place === 'Other' ? $('other').value.trim() : form.place;
+    if (!place) { say('Type where you\'re going first.'); $('other').focus(); return; }
+    trip = { id: 't' + Date.now(), kind: form.kind, place: place };
+  }
+  var before = trip[step];
+  if (step !== 'note') trip[step] = at;
+  trip.note = $('note').value;
+  queue.push({ id: trip.id, kind: trip.kind, place: trip.place, step: step, at: at, byHand: !!byHand, note: trip.note, before: before });
+  store(); drawTrip(); send();
+}
+function send() {
+  if (sending || !queue.length) return;
+  sending = true; var q = queue[0];
+  run('trip', q, function (r) {
+    sending = false; queue.shift(); store();
+    if (!queue.length) say(q.step === 'note' ? 'Note saved.' : r.saved ? 'Saved ' + clock(q.at) + '.' : 'Saved ' + clock(q.at) + '. Notion will catch up within the hour.');
+    send();
+  }, function (e) {
+    sending = false; var m = clean(e);
+    if (noSignal(m)) { say('No signal. Your time is kept on this phone and will send itself. Leave the app open.'); setTimeout(send, 15000); return; }
+    queue.shift(); store(); if (trip && trip.id === q.id && q.step !== 'note') { if (q.before) trip[q.step] = q.before; else delete trip[q.step]; }
+    drawTrip(); say(m); send();
+  });
+}
+window.addEventListener('online', send);
+$('saveNote').onclick = function () { tap('note', Date.now()); };
+$('fresh').onclick = function () { trip = null; $('note').value = ''; drawTrip(); };
+$('cancel').onclick = function () {
+  var b = this;
+  if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Tap again to delete this trip'; setTimeout(function () { b.dataset.sure = ''; b.textContent = 'Cancel this trip'; }, 4000); return; }
+  if (queue.length) { say('Still sending your last tap. Try again in a moment.'); return; }
+  call('cancel', { id: trip.id }, b, function () { trip = null; $('note').value = ''; b.dataset.sure = ''; b.textContent = 'Cancel this trip'; drawTrip(); say('Trip deleted.'); });
+};
+
+// ---- bills
+function bills() {
+  var box = $('bills'); box.textContent = '';
+  if (!S.bills.length) { box.appendChild(el('p', { class: 'soft', style: 'padding-bottom:12px' }, 'Nothing due in the next 5 weeks.')); return; }
+  S.bills.forEach(function (b) {
+    var late = b.due < S.today, wrap = el('div', {}), r = el('div', { class: 'row' }), d = el('div', {});
+    d.style.color = 'var(--ink)';
+    d.appendChild(el('div', {}, b.name + (b.amount ? ' $' + b.amount : '')));
+    d.appendChild(el('div', { class: late ? 'late' : 'soft' }, (late ? 'Was due ' : b.due === S.today ? 'Due today, ' : 'Due ') + dayName(b.due)));
+    r.appendChild(d);
+    var f = el('div', { class: 'form', hidden: '' });
+    r.appendChild(el('button', { type: 'button', on: function () { f.hidden = !f.hidden; } }, 'Paid'));
+    var two = el('div', { class: 'two' }), on = el('input', { type: 'date', max: S.today }), amt = el('input', { inputmode: 'decimal' }), how = el('select', {}), note = el('input', { placeholder: "Like: which store" });
+    on.value = S.today; amt.value = b.amount;
+    ['', 'Money order', "Cashier's check", 'Cash', 'Card', 'Transfer', 'Venmo'].forEach(function (h) { how.appendChild(el('option', { value: h }, h || 'Pick one')); });
+    [['Date paid', on, two], ['Amount', amt, two], ['How', how, f], ['Note (optional)', note, f]].forEach(function (x, i) { var l = el('label', {}, x[0]); l.appendChild(x[1]); if (i === 2) f.appendChild(two); x[2].appendChild(l); });
+    var save = el('button', { type: 'button', class: 'go wide' }, 'Mark paid');
+    save.onclick = function () { call('paid', { id: b.id, on: on.value, amount: amt.value, how: how.value, note: note.value }, save, function (s) { show(s); say(s.said); }); };
+    f.appendChild(save); wrap.appendChild(r); wrap.appendChild(f); box.appendChild(wrap);
+  });
+}
+$('addBill').onclick = function () { $('billForm').hidden = !$('billForm').hidden; };
+$('bSave').onclick = function () {
+  call('bill', { name: $('bName').value, amount: $('bAmt').value, due: $('bDue').value }, this, function (s) { $('bName').value = $('bAmt').value = $('bDue').value = ''; $('billForm').hidden = true; show(s); say('Bill added.'); });
+};
+
+// ---- calendar
+function marks() {
+  var box = $('marks'); box.textContent = '';
+  S.marks.forEach(function (m) {
+    var r = el('div', { class: 'row' }), d = el('div', {});
+    d.appendChild(el('div', {}, m.title));
+    d.appendChild(el('div', { class: 'soft' }, dayName(m.from) + (m.to !== m.from ? ' to ' + dayName(m.to) : '')));
+    r.appendChild(d);
+    var b = el('button', { type: 'button', 'aria-label': 'Remove ' + m.title }, 'Remove');
+    b.onclick = function () { call('remove', { id: m.id }, b, function (s) { show(s); say('Removed. Alarms and drop-offs catch up in a few minutes, an hour at most.'); }); };
+    r.appendChild(b); box.appendChild(r);
+  });
+}
+$('dFrom').onchange = function () { if ($('dTo').value < this.value) $('dTo').value = this.value; };
+$('dSave').onclick = function () {
+  if (!form.what) { say('Pick what to add.'); return; }
+  var quiet = form.what === 'oncall';
+  call('day', { what: form.what, asked: form.asked, from: $('dFrom').value, to: $('dTo').value }, this, function (s) {
+    form.what = form.asked = ''; calendarPicks(); show(s); say(quiet ? 'On your calendar.' : 'On your calendar. Alarms and drop-offs catch up in a few minutes, an hour at most.');
+  });
+};
+function calendarPicks() {
+  choose('what', 'what', [['wfh', 'WFH'], ['home', 'WFH, ' + N.kid + ' home'], ['off', 'Off'], ['oncall', 'On call'], ['her', N.kid + ' with ' + N.her], ['me', N.kid + ' with me']], function () { $('askedBox').hidden = form.what !== 'her' && form.what !== 'me'; });
+  choose('asked', 'asked', [['her', 'She did'], ['me', 'I did'], ['both', 'Both']]);
+  $('askedBox').hidden = form.what !== 'her' && form.what !== 'me';
+}
+/** Names live in the script, not in this page, because this page is public. */
+function names(n) {
+  if (!n || N && JSON.stringify(N) === JSON.stringify(n)) return;
+  N = n; put('li_names', n);
+  form.place = form.place || n.places[0];
+  $('tripTitle').textContent = n.kid + ' trip';
+  choose('kind', 'kind', [['drop', 'Dropping off'], ['pick', 'Picking up']], drawTrip);
+  choose('place', 'place', n.places.map(function (p) { return [p, p]; }), drawTrip);
+  calendarPicks();
+}
+queue.forEach(function (q) { if (!trip || trip.id !== q.id) trip = { id: q.id, kind: q.kind, place: q.place }; if (q.step !== 'note') trip[q.step] = q.at; $('note').value = q.note || ''; });
+function refresh() {
+  run('state', {}, show, function (e) { if (!S) { $('today').textContent = 'Couldn\'t load'; $('sub').textContent = clean(e) + '. Reload to try again.'; } });
+}
+function start() { $('connect').hidden = true; $('app').hidden = false; names(get('li_names')); drawTrip(); send(); refresh(); }
+function disconnected() { $('app').hidden = true; $('connect').hidden = false; $('cMsg').hidden = false; $('cMsg').textContent = 'That key isn\'t right, or it was replaced. Enter the current one.'; $('cUrl').value = link ? link.url : ''; put('li_link', null); }
+$('cSave').onclick = function () {
+  var b = this, u = $('cUrl').value.trim(), k = $('cKey').value.trim(), m = $('cMsg');
+  function bad(t) { b.disabled = false; m.hidden = false; m.textContent = t; }
+  if (!/^https:\/\/script\.google\.com\/.+\/exec$/.test(u)) { bad('The link should start with https://script.google.com and end in /exec.'); return; }
+  if (!k) { bad('Paste the key from newAppKey.'); return; }
+  b.disabled = true; m.hidden = true; link = { url: u, key: k };
+  run('state', {}, function (s) {
+    b.disabled = false; $('cKey').value = '';
+    if (!put('li_link', link)) say('This browser won\'t remember the key, so you\'ll have to enter it each time.');
+    start(); show(s);
+  }, function (e) { bad(noSignal(clean(e)) ? 'Couldn\'t reach the script. Check the link, and that Who has access is set to Anyone.' : clean(e)); });
+};
+$('forget').onclick = function () {
+  var b = this;
+  if (queue.length) { say('Still sending your last tap. Try again in a moment.'); return; }
+  if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Tap again to disconnect'; setTimeout(function () { b.dataset.sure = ''; b.textContent = 'Disconnect this phone'; }, 4000); return; }
+  put('li_link', null); put('li_names', null); location.reload();
+};
+if (link) start(); else $('connect').hidden = false;
+document.addEventListener('visibilitychange', function () { if (link && !document.hidden && S && !document.querySelector('.form:not([hidden])') && !queue.length) refresh(); });
+</script>
+</body>
+</html>
