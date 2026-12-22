@@ -6,6 +6,11 @@
 <meta name="robots" content="noindex">
 <meta name="referrer" content="no-referrer">
 <title>Life Intel</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<meta name="theme-color" content="#e9eeec" media="(prefers-color-scheme:light)">
+<meta name="theme-color" content="#101614" media="(prefers-color-scheme:dark)">
 <style>
 :root{--bg:#e9eeec;--card:#fff;--ink:#17211d;--soft:#56645e;--line:#cfd8d4;--go:#1d5644;--go-ink:#fff;--late:#a8321f;--late-bg:#fbe9e5;--mark:#dcebe4;color-scheme:light}
 @media (prefers-color-scheme:dark){:root{--bg:#101614;--card:#1a2320;--ink:#e8efec;--soft:#9fb0a9;--line:#33403b;--go:#7fcbb0;--go-ink:#0d1f18;--late:#ff9d8a;--late-bg:#3a201b;--mark:#22362e;color-scheme:dark}}
@@ -147,6 +152,7 @@ label input,label select{margin-top:4px;color:var(--ink);font-size:17px}
   </section>
 
   </div>
+<button type="button" class="wide go" id="install" style="margin-top:20px" hidden>Install on this phone</button>
   <p id="ver" class="soft" style="text-align:center;margin-top:16px"></p>
   <button id="forget" class="link" style="display:block;margin:0 auto">Disconnect this phone</button>
 </main>
@@ -155,7 +161,7 @@ label input,label select{margin-top:4px;color:var(--ink);font-size:17px}
 
 <script>
 var $ = function (id) { return document.getElementById(id); };
-var PAGE = '2.3', NEEDS = '2.1';    // this page, and the oldest script it works with
+var PAGE = '2.4', NEEDS = '2.1';    // this page, and the oldest script it works with
 var S = null, N = null, trip = null, form = { kind: '', place: '', other: false }, day = '', side = '', tab = 'home', kid = 0, week = { home: 0, work: 0 }, both = false, WEEKS = 26, more = false, ask = '', sure = '', many = '', busy = false, times = false, noting = false, queue = load(), sending = false, toastT, link = get('li_link');
 
 function get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
@@ -286,7 +292,7 @@ function drawBig(all) {
   }
   var fresh = of('new');
   box.appendChild(el('h2', { style: 'margin-bottom:4px' }, "Don't miss"));
-  box.appendChild(el('p', { class: 'hint', style: 'margin:0 0 10px' }, fresh.length ? 'New from the school\'s website calendar and club emails. Add it or skip it.' : 'All caught up. New school events and games show up here.'));
+  box.appendChild(el('p', { class: 'hint', style: 'margin:0 0 10px' }, fresh.length ? 'New from the school\'s website calendar and club emails. Add it or skip it.' : parseFloat(S.version) < parseFloat(NEEDS) ? 'Nothing can show here until the script is updated. It\'s on ' + S.version + ' and this page needs ' + NEEDS + '.' : 'All caught up. New school events and games show up here.'));
   (allBig ? fresh : fresh.slice(0, 4)).forEach(function (x) { row(x, [['Add to my calendar', 'mine', 'Added, with reminders a week and a day ahead.', true], ['Skip', 'skip', 'Skipped.']], box); });
   if (fresh.length > 4) box.appendChild(el('button', { type: 'button', class: 'link', on: function () { allBig = !allBig; drawBig(all); } }, allBig ? 'Show less' : 'Show all ' + fresh.length));
   drawer('mine', 'On my calendar', of('mine').concat(of('appt')).sort(function (a, b) { return a.day < b.day ? -1 : 1; }), [['Remove from my calendar', 'new', 'Off your calendar. It\'s back in Don\'t miss.']]);
@@ -654,6 +660,10 @@ $('forget').onclick = function () {
   if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Tap again to disconnect'; setTimeout(function () { b.dataset.sure = ''; b.textContent = 'Disconnect this phone'; }, 4000); return; }
   put('li_link', null); put('li_names', null); location.reload();
 };
+var installer = null;
+window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); installer = e; $('install').hidden = false; });
+window.addEventListener('appinstalled', function () { installer = null; $('install').hidden = true; say('Installed. Open it from your home screen.'); });
+$('install').onclick = function () { if (!installer) return; installer.prompt(); installer = null; $('install').hidden = true; };
 if (link) start(); else $('connect').hidden = false;
 document.addEventListener('visibilitychange', function () { if (link && !document.hidden && S && !document.querySelector('.form:not([hidden])') && !queue.length && !day && !noting && !busy && !A) refresh(); });
 </script>
