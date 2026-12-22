@@ -161,7 +161,7 @@ label input,label select{margin-top:4px;color:var(--ink);font-size:17px}
 
 <script>
 var $ = function (id) { return document.getElementById(id); };
-var PAGE = '2.4', NEEDS = '2.1';    // this page, and the oldest script it works with
+var PAGE = '2.5', NEEDS = '2.1';    // this page, and the oldest script it works with
 var S = null, N = null, trip = null, form = { kind: '', place: '', other: false }, day = '', side = '', tab = 'home', kid = 0, week = { home: 0, work: 0 }, both = false, WEEKS = 26, more = false, ask = '', sure = '', many = '', busy = false, times = false, noting = false, queue = load(), sending = false, toastT, link = get('li_link');
 
 function get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
@@ -556,6 +556,10 @@ function appts() {
     });
     if (a.ride && !(a.shuttle || []).length) d.appendChild(el('div', { class: 'soft' }, 'Ride set up'));
     r.appendChild(d);
+    if (a.canRide) {
+      var rb = el('button', { type: 'button', style: 'margin-top:10px', 'aria-label': (a.ride ? 'No ride needed: ' : 'Add a ride: ') + a.title }, a.ride ? 'No ride needed' : 'Add a ride');
+      rb.onclick = function () { call('ride', { id: a.id, on: !a.ride }, rb, function (s) { show(s); say(s.said); }); }; d.appendChild(rb);
+    }
     if (a.added) {
       var b = el('button', { type: 'button', 'aria-label': 'Remove ' + a.title }, 'Remove');
       b.onclick = function () { if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Sure?'; setTimeout(function () { b.dataset.sure = ''; b.textContent = 'Remove'; }, 4000); return; } call('unappt', { id: a.id }, b, function (s) { show(s); say('Removed.'); }); };
