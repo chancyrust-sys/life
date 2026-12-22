@@ -23,12 +23,22 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 button:disabled{opacity:.45;cursor:default}
 .go{background:var(--go);color:var(--go-ink);border-color:var(--go);font-weight:650}
 .wide{width:100%}
-.nights{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:12px}
-.nights div{background:var(--card);border-radius:9px;padding:7px 0;text-align:center;font-size:13px;color:var(--soft)}
-.nights div.me{background:var(--go);color:var(--go-ink)}
-.nights b{display:block;font-size:15px}
+.nights{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:14px}
+.nights button{background:var(--card);border:2px solid transparent;border-radius:10px;padding:8px 0 6px;text-align:center;font-size:13px;line-height:1.3;color:var(--soft);min-height:76px;display:flex;flex-direction:column;align-items:center;justify-content:flex-start}
+.nights button.me{background:var(--go);color:var(--go-ink)}
+.nights button[aria-expanded=true]{border-color:var(--ink)}
+.nights b{font-size:16px}
+.nights i{font-style:normal;font-size:12px;font-weight:650}
+.hint{font-size:14px;color:var(--soft);margin-top:8px}
+.ask{font-weight:650;margin:16px 0 8px}
+.ask:first-child{margin-top:0}
+.three{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+.big{min-height:72px;font-size:21px;width:100%}
+.top{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:6px}
+.top h2{margin:0}
+.top button{border:0;padding:8px 0 8px 12px;text-decoration:underline;color:var(--soft);min-height:44px}
 .pick{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
-.pick button[aria-pressed=true]{background:var(--mark);border-color:var(--go);font-weight:650}
+.pick button[aria-pressed=true],.three button[aria-pressed=true]{background:var(--mark);border-color:var(--go);font-weight:650}
 .step{display:flex;gap:8px;margin-top:8px}
 .step button{flex:1;min-height:62px;font-size:19px;text-align:left;padding:0 18px}
 .step input{width:158px;flex:none}
@@ -69,21 +79,10 @@ label input,label select{margin-top:4px;color:var(--ink);font-size:17px}
   <p id="sub" class="soft">Getting your calendar.</p>
   <div id="notes"></div>
   <div id="nights" class="nights" aria-label="Whose night, next 7 days"></div>
+  <p class="hint" id="hint">Tap a day to change it.</p>
+  <section id="day" hidden></section>
 
-  <section>
-    <h2 id="tripTitle">Trip</h2>
-    <div id="setup">
-      <div class="pick" id="kind"></div>
-      <div class="pick" id="place"></div>
-      <input id="other" placeholder="Where?" aria-label="Where" hidden>
-    </div>
-    <p id="going" hidden style="font-weight:650"></p>
-    <div id="steps"></div>
-    <textarea id="note" placeholder="Note (optional)" aria-label="Trip note"></textarea>
-    <button id="saveNote" class="wide" style="margin-top:8px" hidden>Save note</button>
-    <button id="cancel" class="link" hidden>Cancel this trip</button>
-    <button id="fresh" class="wide" style="margin-top:8px" hidden>Start another trip</button>
-  </section>
+  <section id="trip"></section>
 
   <section>
     <h2>Bills</h2>
@@ -97,12 +96,9 @@ label input,label select{margin-top:4px;color:var(--ink);font-size:17px}
   </section>
 
   <section>
-    <h2>Put on my calendar</h2>
-    <div class="pick" id="what"></div>
-    <div id="askedBox" hidden><p class="soft" style="margin-bottom:6px">Who asked?</p><div class="pick" id="asked" style="grid-template-columns:1fr 1fr 1fr"></div></div>
-    <div class="two"><label>First day<input id="dFrom" type="date"></label><label>Last day<input id="dTo" type="date"></label></div>
-    <button class="go wide" id="dSave" style="margin-top:12px">Add to calendar</button>
-    <div id="marks" style="margin-top:14px"></div>
+    <h2>Coming up</h2>
+    <div id="marks"></div>
+    <label style="margin-top:0">Change a later day<input id="later" type="date"></label>
   </section>
   <p id="ver" class="soft" style="text-align:center;margin-top:16px"></p>
   <button id="forget" class="link" style="display:block;margin:0 auto">Disconnect this phone</button>
@@ -111,8 +107,8 @@ label input,label select{margin-top:4px;color:var(--ink);font-size:17px}
 
 <script>
 var $ = function (id) { return document.getElementById(id); };
-var PAGE = '1.2';
-var S = null, N = null, trip = null, form = { kind: 'drop', place: '', what: '', asked: '' }, queue = load(), sending = false, toastT, link = get('li_link');
+var PAGE = '1.3', NEEDS = '1.2';    // this page, and the oldest script it works with
+var S = null, N = null, trip = null, form = { kind: '', place: '', other: false }, day = '', ask = '', sure = '', many = '', busy = false, times = false, noting = false, queue = load(), sending = false, toastT, link = get('li_link');
 
 function get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
 function put(k, v) { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } }
@@ -138,64 +134,162 @@ function call(fn, q, btn, ok) {
 function dayName(d, long) { return new Date(d + 'T12:00').toLocaleDateString('en-US', long ? { weekday: 'long', month: 'long', day: 'numeric' } : { weekday: 'short', month: 'short', day: 'numeric' }); }
 function clock(ms) { return new Date(ms).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }); }
 function t12(hm) { return clock(new Date(S.today + 'T' + hm).getTime()); }
-function choose(id, key, list, after) {
-  var box = $(id); box.textContent = '';
-  list.forEach(function (x) { box.appendChild(el('button', { type: 'button', 'aria-pressed': form[key] === x[0], on: function () { form[key] = x[0]; choose(id, key, list, after); after && after(); } }, x[1])); });
-}
-
 function show(s) {
   S = s; names(s.names);
-  if (s.trip && !trip) { trip = s.trip; $('note').value = trip.note || ''; }
+  if (s.trip && !trip) trip = s.trip;
   $('today').textContent = dayName(s.today, true);
   $('sub').textContent = N.kid + (s.nights[0].who === 'Dad' ? ' is with you tonight' : " is at his mom's tonight") + (s.nights[0].swap ? ' (swap).' : '.') +
     (s.ride && Date.now() < new Date(s.today + 'T' + s.ride.back).getTime() + 9e5 ? ' Your ride is at your house at ' + t12(s.ride.home) + ' and picks you up after at ' + t12(s.ride.back) + '.' : '');
   var n = $('notes'); n.textContent = '';
   if (!s.on) n.appendChild(el('p', { class: 'note' }, 'The script is off, so alarms and drop-offs won\'t update. Run turnOn in Apps Script.'));
   if (s.stale) n.appendChild(el('p', { class: 'note' }, 'The app is using an older copy of the script. In Apps Script: Deploy, Manage deployments, Edit, New version.'));
-  else if (s.version !== PAGE) n.appendChild(el('p', { class: 'note' }, 'This page is version ' + PAGE + ' and the script is ' + s.version + '. Upload the newest index.html to GitHub.'));
+  else if (parseFloat(s.version) < parseFloat(NEEDS)) n.appendChild(el('p', { class: 'note' }, 'The script is older than this page. In Apps Script, paste the newest code, then Deploy, Manage deployments, Edit, New version.'));
   s.problems.forEach(function (p) { n.appendChild(el('p', { class: 'note' }, p + '. Details are in the Life Intel Log.')); });
-  var g = $('nights'); g.textContent = '';
-  s.nights.forEach(function (x) { var d = el('div', { class: x.who === 'Dad' ? 'me' : '' }, new Date(x.day + 'T12:00').toLocaleDateString('en-US', { weekday: 'short' })); d.appendChild(el('b', {}, x.who === 'Dad' ? 'Me' : 'Mom')); g.appendChild(d); });
-  if (!$('dFrom').value) { $('dFrom').value = $('dTo').value = s.today; }
-  $('dFrom').min = $('dTo').min = s.today;
+  if (day && day < s.today) day = '';
+  strip(); drawDay();
+  $('later').min = s.today;
   bills(); marks(); drawTrip();
-  $('ver').textContent = 'Version ' + s.version;
+  $('ver').textContent = 'App ' + PAGE + ', script ' + s.version;
 }
 
-// ---- trips
+// ---- the week
+function kindOf(t) { return /^(wfh|off|pto|vacation|day off)\b/i.test(t) ? 'work' : /^on[\s-]?call\b/i.test(t) ? 'oncall' : 'swap'; }
+function markOn(kind, d) { return S.marks.filter(function (m) { return kindOf(m.title) === kind && m.from <= d && m.to >= d; })[0]; }
+function workOn(d) { var m = markOn('work', d); return !m ? '' : /^wfh\s*,/i.test(m.title) ? 'home' : /^wfh/i.test(m.title) ? 'wfh' : 'off'; }
+function strip() {
+  var g = $('nights'); g.textContent = '';
+  S.nights.forEach(function (x) {
+    var w = workOn(x.day), at = new Date(x.day + 'T12:00');
+    var tag = [w === 'off' ? 'Off' : w ? 'WFH' : '', markOn('oncall', x.day) ? 'On call' : ''].filter(String);
+    var b = el('button', { type: 'button', class: x.who === 'Dad' ? 'me' : '', 'aria-expanded': day === x.day, on: function () { openDay(day === x.day ? '' : x.day); } }, at.toLocaleDateString('en-US', { weekday: 'short' }));
+    b.appendChild(el('span', {}, at.getDate()));
+    b.appendChild(el('b', {}, x.who === 'Dad' ? 'Me' : 'Mom'));
+    tag.forEach(function (t) { b.appendChild(el('i', {}, t)); });
+    g.appendChild(b);
+  });
+  $('hint').hidden = !!day;
+}
+function openDay(d) { day = d; ask = sure = many = ''; strip(); drawDay(); }
+function options(box, list, cls) {
+  var g = el('div', { class: cls || 'pick' });
+  list.forEach(function (x) { var b = el('button', { type: 'button', 'aria-pressed': !!x[2], on: x[1] }, x[0]); b.disabled = busy; g.appendChild(b); });
+  box.appendChild(g);
+}
+function drawDay() {
+  var box = $('day'); box.textContent = ''; box.hidden = !day;
+  if (!day) return;
+  var night = S.nights.filter(function (n) { return n.day === day; })[0], swap = markOn('swap', day), who = night ? night.who : swap ? (/\bme\b/i.test(swap.title) ? 'Dad' : 'Mom') : '';
+  var w = workOn(day), call = markOn('oncall', day), wd = new Date(day + 'T12:00').getDay(), weekend = wd === 0 || wd === 6;
+  var top = el('div', { class: 'top' }); top.appendChild(el('h2', {}, dayName(day, true))); top.appendChild(el('button', { type: 'button', on: function () { openDay(''); } }, 'Close')); box.appendChild(top);
+  if (sure) {
+    box.appendChild(el('p', { class: 'note' }, 'That\'s part of "' + sure.mark.title + '", ' + dayName(sure.mark.from) + ' to ' + dayName(sure.mark.to) + '. Changing it clears all of those days.'));
+    box.appendChild(el('div', { style: 'height:10px' }));
+    options(box, [['Clear them all', function () { var go = sure.go; sure = ''; go(); }], ['Keep it', function () { sure = ''; drawDay(); }]]);
+    return;
+  }
+  if (ask) {
+    box.appendChild(el('p', { class: 'ask' }, N.kid + ' with ' + (ask === 'me' ? 'you' : N.her) + '. Who asked?'));
+    options(box, [[N.her, function () { change('swap', ask, 'her'); }], ['I did', function () { change('swap', ask, 'me'); }], ['Both', function () { change('swap', ask, 'both'); }]], 'three');
+    box.appendChild(el('button', { type: 'button', class: 'link', on: function () { ask = ''; drawDay(); } }, 'Never mind'));
+    return;
+  }
+  box.appendChild(el('p', { class: 'ask' }, 'Where does ' + N.kid + ' sleep that night?'));
+  function sleep(to) {
+    if (who === to) return;
+    if (swap) { change('swap', ''); return; }    // undoing a swap puts it back to the schedule
+    ask = to === 'Dad' ? 'me' : 'her'; drawDay();
+  }
+  options(box, [['My house', function () { sleep('Dad'); }, who === 'Dad'], ["His mom's", function () { sleep('Mom'); }, who === 'Mom']]);
+  if (swap) box.appendChild(el('p', { class: 'hint' }, 'This is a swap. Tap the other one to undo it.'));
+  if (!weekend) {
+    box.appendChild(el('p', { class: 'ask' }, 'Work that day?'));
+    options(box, [['Going in', function () { if (w) change('work', ''); }, !w], ['WFH', function () { if (w !== 'wfh' && w !== 'home') change('work', 'wfh'); }, w === 'wfh' || w === 'home'], ['Off', function () { if (w !== 'off') change('work', 'off'); }, w === 'off']], 'three');
+    if (w === 'wfh' || w === 'home') {
+      box.appendChild(el('p', { class: 'ask' }, 'If ' + N.kid + ' is with you that morning, he'));
+      options(box, [['Goes to ' + N.places[0], function () { if (w !== 'wfh') change('work', 'wfh'); }, w === 'wfh'], ['Stays home', function () { if (w !== 'home') change('work', 'home'); }, w === 'home']]);
+    }
+  }
+  box.appendChild(el('p', { class: 'ask' }, 'On call?'));
+  options(box, [['No', function () { if (call) change('oncall', ''); }, !call], ['Yes', function () { if (!call) change('oncall', 'oncall'); }, !!call]]);
+  var lab = el('label', {}, 'More than one day? Pick the last day first.'), to = el('input', { type: 'date', min: day }); to.value = many || day;
+  to.onchange = function () { many = to.value > day ? to.value : ''; };
+  lab.appendChild(to); box.appendChild(lab);
+}
+/** Swaps one kind of mark for another on the open day. */
+function change(kind, what, asked) {
+  var old = markOn(kind, day), d = day, to = many || day;
+  function go() {
+    busy = true; drawDay();
+    function done(s, said) { busy = false; ask = many = ''; show(s); say(said); }
+    function fail(e) { busy = false; ask = ''; var m = clean(e); drawDay(); say(noSignal(m) ? 'Couldn\'t reach Google. Check the day before you try again.' : m); refresh(); }
+    function add(s) { if (!what) { done(s, 'Saved. Alarms catch up in a few minutes.'); return; } run('day', { what: what, asked: asked || '', from: d, to: to }, function (s2) { done(s2, kind === 'oncall' ? 'Saved.' : 'Saved. Alarms catch up in a few minutes.'); }, fail); }
+    if (old) run('remove', { id: old.id }, add, fail); else add(S);
+  }
+  if (old && old.from !== old.to) { sure = { mark: old, go: go }; drawDay(); } else go();
+}
+$('later').onchange = function () { if (this.value && this.value >= S.today) { openDay(this.value); this.value = ''; window.scrollTo(0, 0); } };
+
+// ---- trips: one question or one button at a time
 function drawTrip() {
   if (!N) return;
-  var started = trip && (trip.left || trip.arrived || trip.done), pick = (trip || form).kind === 'pick', place = trip ? trip.place : form.place;
-  $('setup').hidden = !!started; $('going').hidden = !started;
-  $('going').textContent = started ? (pick ? 'Picking up ' + N.kid + ' from ' : 'Dropping ' + N.kid + ' at ') + place : '';
-  $('other').hidden = form.place !== 'Other';
-  $('cancel').hidden = !started || trip.done; $('fresh').hidden = !(trip && trip.done); $('saveNote').hidden = !started;
-  var names = { left: 'Leaving', arrived: 'Arrived', done: pick ? 'Picked up' : 'Dropped' }, box = $('steps'), next = !trip ? 'left' : trip.done ? '' : trip.arrived ? 'done' : trip.left ? 'arrived' : 'left';
+  var box = $('trip'), started = trip && (trip.left || trip.arrived || trip.done), pick = (trip || form).kind === 'pick';
   box.textContent = '';
-  ['left', 'arrived', 'done'].forEach(function (k) {
-    var at = trip && trip[k], r = el('div', { class: 'step' });
-    var b = el('button', { type: 'button', class: k === next ? 'go' : '', on: function () { tap(k, Date.now()); } }, names[k]);
-    if (at) b.disabled = true;
-    r.appendChild(b);
-    if (at) {
-      var d = new Date(at), i = el('input', { type: 'time', 'aria-label': names[k] + ' time, tap to correct' });
-      i.value = ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
-      i.onchange = function () { if (!i.value) return; var x = new Date(at); x.setHours(+i.value.slice(0, 2), +i.value.slice(3), 0, 0); tap(k, x.getTime(), true); };
-      r.appendChild(i);
+  function link(text, fn) { box.appendChild(el('button', { type: 'button', class: 'link', style: 'margin-right:18px', on: fn }, text)); }
+  function big(text, fn) { box.appendChild(el('button', { type: 'button', class: 'go big', on: fn }, text)); }
+  if (!started) {
+    box.appendChild(el('h2', {}, 'Driving ' + N.kid + '?'));
+    if (!form.kind) { options(box, [['Drop him off', function () { form.kind = 'drop'; drawTrip(); }], ['Pick him up', function () { form.kind = 'pick'; drawTrip(); }]]); return; }
+    if (!form.place) {
+      box.appendChild(el('p', { class: 'ask' }, pick ? 'Picking him up from where?' : 'Dropping him off where?'));
+      if (form.other) {
+        var o = el('input', { 'aria-label': 'Where', placeholder: 'Type the place' }); box.appendChild(o); o.focus();
+        box.appendChild(el('button', { type: 'button', class: 'go wide', style: 'margin-top:10px', on: function () { if (!o.value.trim()) { say('Type the place first.'); return; } form.place = o.value.trim(); drawTrip(); } }, 'Next'));
+      } else options(box, N.places.map(function (p) { return [p, function () { if (p === 'Other') form.other = true; else form.place = p; drawTrip(); }]; }));
+      link('Back', function () { if (form.other) form.other = false; else form.kind = ''; drawTrip(); }); return;
     }
-    box.appendChild(r);
+    box.appendChild(el('p', { class: 'ask' }, (pick ? 'Picking up from ' : 'Dropping off at ') + form.place));
+    if (times) timeRows(box, pick); else big('Leaving now', function () { tap('left', Date.now()); });
+    link('Back', function () { form.place = ''; form.other = times = false; drawTrip(); });
+    if (!times) link('I forgot to tap', function () { times = true; drawTrip(); });
+    return;
+  }
+  box.appendChild(el('h2', {}, (pick ? 'Picking up from ' : 'Dropping off at ') + trip.place));
+  var said = [];
+  if (trip.left) said.push('Left ' + clock(trip.left)); if (trip.arrived) said.push('Got there ' + clock(trip.arrived)); if (trip.done) said.push((pick ? 'Picked up ' : 'Dropped off ') + clock(trip.done));
+  box.appendChild(el('p', { style: 'margin-bottom:12px' }, said.join(', ') + '.'));
+  if (times) { timeRows(box, pick); }
+  else if (!trip.arrived && !trip.done) big('I\'m there', function () { tap('arrived', Date.now()); });
+  else if (!trip.done) big(pick ? 'Got him' : 'Dropped him off', function () { tap('done', Date.now()); });
+  else box.appendChild(el('button', { type: 'button', class: 'wide', on: function () { trip = null; form = { kind: '', place: '', other: false }; times = noting = false; drawTrip(); } }, 'Done'));
+  if (noting) {
+    var n = el('textarea', { 'aria-label': 'Trip note' }); n.value = trip.note || ''; box.appendChild(n);
+    box.appendChild(el('button', { type: 'button', class: 'wide', style: 'margin-top:8px', on: function () { trip.note = n.value; noting = false; tap('note', Date.now()); } }, 'Save note'));
+  } else link(trip.note ? 'Edit note' : 'Add a note', function () { noting = true; drawTrip(); });
+  link(times ? 'Hide times' : 'Fix a time', function () { times = !times; drawTrip(); });
+  if (!trip.done) box.appendChild(cancelLink());
+}
+function timeRows(box, pick) {
+  [['left', 'Left'], ['arrived', 'Got there'], ['done', pick ? 'Picked up' : 'Dropped off']].forEach(function (x) {
+    var at = trip && trip[x[0]], l = el('label', {}, x[1]), i = el('input', { type: 'time' });
+    if (at) { var d = new Date(at); i.value = ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }
+    i.onchange = function () { if (!i.value) return; var t = new Date(at || Date.now()); t.setHours(+i.value.slice(0, 2), +i.value.slice(3), 0, 0); tap(x[0], t.getTime(), true); };
+    l.appendChild(i); box.appendChild(l);
   });
 }
+function cancelLink() {
+  var b = el('button', { type: 'button', class: 'link' }, 'Cancel trip');
+  b.onclick = function () {
+    if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Tap again to delete it'; setTimeout(function () { b.dataset.sure = ''; b.textContent = 'Cancel trip'; }, 4000); return; }
+    if (queue.length) { say('Still sending your last tap. Try again in a moment.'); return; }
+    call('cancel', { id: trip.id }, b, function () { trip = null; form = { kind: '', place: '', other: false }; times = noting = false; drawTrip(); say('Trip deleted.'); });
+  };
+  return b;
+}
 function tap(step, at, byHand) {
-  if (!trip) {
-    var place = form.place === 'Other' ? $('other').value.trim() : form.place;
-    if (!place) { say('Type where you\'re going first.'); $('other').focus(); return; }
-    trip = { id: 't' + Date.now(), kind: form.kind, place: place };
-  }
+  if (!trip) trip = { id: 't' + Date.now(), kind: form.kind, place: form.place };
   var before = trip[step];
   if (step !== 'note') trip[step] = at;
-  trip.note = $('note').value;
-  queue.push({ id: trip.id, kind: trip.kind, place: trip.place, step: step, at: at, byHand: !!byHand, note: trip.note, before: before });
+  queue.push({ id: trip.id, kind: trip.kind, place: trip.place, step: step, at: at, byHand: !!byHand, note: trip.note || '', before: before });
   store(); drawTrip(); send();
 }
 function send() {
@@ -213,14 +307,6 @@ function send() {
   });
 }
 window.addEventListener('online', send);
-$('saveNote').onclick = function () { tap('note', Date.now()); };
-$('fresh').onclick = function () { trip = null; $('note').value = ''; drawTrip(); };
-$('cancel').onclick = function () {
-  var b = this;
-  if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Tap again to delete this trip'; setTimeout(function () { b.dataset.sure = ''; b.textContent = 'Cancel this trip'; }, 4000); return; }
-  if (queue.length) { say('Still sending your last tap. Try again in a moment.'); return; }
-  call('cancel', { id: trip.id }, b, function () { trip = null; $('note').value = ''; b.dataset.sure = ''; b.textContent = 'Cancel this trip'; drawTrip(); say('Trip deleted.'); });
-};
 
 // ---- bills
 function bills() {
@@ -248,43 +334,23 @@ $('bSave').onclick = function () {
   call('bill', { name: $('bName').value, amount: $('bAmt').value, due: $('bDue').value }, this, function (s) { $('bName').value = $('bAmt').value = $('bDue').value = ''; $('billForm').hidden = true; show(s); say('Bill added.'); });
 };
 
-// ---- calendar
+// ---- later days
 function marks() {
-  var box = $('marks'); box.textContent = '';
-  S.marks.forEach(function (m) {
+  var box = $('marks'), last = S.nights[S.nights.length - 1].day, far = S.marks.filter(function (m) { return m.to > last; }); box.textContent = '';
+  if (!far.length) box.appendChild(el('p', { class: 'soft', style: 'margin-bottom:14px' }, 'Nothing planned past this week.'));
+  far.forEach(function (m) {
     var r = el('div', { class: 'row' }), d = el('div', {});
-    d.appendChild(el('div', {}, m.title));
-    d.appendChild(el('div', { class: 'soft' }, dayName(m.from) + (m.to !== m.from ? ' to ' + dayName(m.to) : '')));
-    r.appendChild(d);
-    var b = el('button', { type: 'button', 'aria-label': 'Remove ' + m.title }, 'Remove');
-    b.onclick = function () { call('remove', { id: m.id }, b, function (s) { show(s); say('Removed. Alarms and drop-offs catch up in a few minutes, an hour at most.'); }); };
-    r.appendChild(b); box.appendChild(r);
+    d.appendChild(el('div', {}, m.title)); d.appendChild(el('div', { class: 'soft' }, dayName(m.from) + (m.to !== m.from ? ' to ' + dayName(m.to) : '')));
+    r.appendChild(d); r.appendChild(el('button', { type: 'button', on: function () { openDay(m.from < S.today ? S.today : m.from); window.scrollTo(0, 0); } }, 'Change')); box.appendChild(r);
   });
-}
-$('dFrom').onchange = function () { if ($('dTo').value < this.value) $('dTo').value = this.value; };
-$('dSave').onclick = function () {
-  if (!form.what) { say('Pick what to add.'); return; }
-  var quiet = form.what === 'oncall';
-  call('day', { what: form.what, asked: form.asked, from: $('dFrom').value, to: $('dTo').value }, this, function (s) {
-    form.what = form.asked = ''; calendarPicks(); show(s); say(quiet ? 'On your calendar.' : 'On your calendar. Alarms and drop-offs catch up in a few minutes, an hour at most.');
-  });
-};
-function calendarPicks() {
-  choose('what', 'what', [['wfh', 'WFH'], ['home', 'WFH, ' + N.kid + ' home'], ['off', 'Off'], ['oncall', 'On call'], ['her', N.kid + ' with ' + N.her], ['me', N.kid + ' with me']], function () { $('askedBox').hidden = form.what !== 'her' && form.what !== 'me'; });
-  choose('asked', 'asked', [['her', 'She did'], ['me', 'I did'], ['both', 'Both']]);
-  $('askedBox').hidden = form.what !== 'her' && form.what !== 'me';
 }
 /** Names live in the script, not in this page, because this page is public. */
 function names(n) {
   if (!n || N && JSON.stringify(N) === JSON.stringify(n)) return;
   N = n; put('li_names', n);
-  form.place = form.place || n.places[0];
-  $('tripTitle').textContent = n.kid + ' trip';
-  choose('kind', 'kind', [['drop', 'Dropping off'], ['pick', 'Picking up']], drawTrip);
-  choose('place', 'place', n.places.map(function (p) { return [p, p]; }), drawTrip);
-  calendarPicks();
+  drawTrip();
 }
-queue.forEach(function (q) { if (!trip || trip.id !== q.id) trip = { id: q.id, kind: q.kind, place: q.place }; if (q.step !== 'note') trip[q.step] = q.at; $('note').value = q.note || ''; });
+queue.forEach(function (q) { if (!trip || trip.id !== q.id) trip = { id: q.id, kind: q.kind, place: q.place }; if (q.step !== 'note') trip[q.step] = q.at; trip.note = q.note || ''; });
 function refresh() {
   run('state', {}, show, function (e) { if (!S) { $('today').textContent = 'Couldn\'t load'; $('sub').textContent = clean(e) + '. Reload to try again.'; } });
 }
@@ -309,7 +375,7 @@ $('forget').onclick = function () {
   put('li_link', null); put('li_names', null); location.reload();
 };
 if (link) start(); else $('connect').hidden = false;
-document.addEventListener('visibilitychange', function () { if (link && !document.hidden && S && !document.querySelector('.form:not([hidden])') && !queue.length) refresh(); });
+document.addEventListener('visibilitychange', function () { if (link && !document.hidden && S && !document.querySelector('.form:not([hidden])') && !queue.length && !day && !noting && !busy) refresh(); });
 </script>
 </body>
 </html>
