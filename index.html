@@ -20,6 +20,10 @@ main{max-width:480px;margin:0 auto}
 h1{font-size:26px;line-height:1.2;margin:4px 0 2px;letter-spacing:-.01em}
 h2{font-size:19px;margin:0 0 12px}
 p{margin:0}
+.headrow{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+#openJ{flex:none;background:var(--card);font-weight:650}
+#openJ[aria-pressed=true]{background:var(--go);color:var(--go-ink);border-color:var(--go)}
+#jText{width:100%;color:var(--ink);min-height:240px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);line-height:1.5;resize:vertical}
 .soft{color:var(--soft);font-size:15px}
 section{background:var(--card);border-radius:14px;padding:16px;margin-top:14px}
 button,input,select,textarea{font:inherit;color:inherit}
@@ -108,7 +112,7 @@ label input,label select{margin-top:4px;color:var(--ink);font-size:17px}
   </section>
 </main>
 <main id="app" hidden>
-  <h1 id="today">Loading</h1>
+  <div class="headrow"><h1 id="today">Loading</h1><button type="button" id="openJ">Journal</button></div>
   <p id="sub" class="soft">Getting your calendar.</p>
   <div id="notes"></div>
   <div id="tab-home">
@@ -139,6 +143,15 @@ label input,label select{margin-top:4px;color:var(--ink);font-size:17px}
     <section id="apptForm" hidden></section>
     <section id="appts"></section>
   </div>
+  <div id="tab-journal" hidden>
+    <section>
+      <label style="margin-top:0">What's on your mind?<textarea id="jText" style="margin-top:8px"></textarea></label>
+      <div id="jType" class="three" role="group" aria-label="Kind of entry" style="margin-top:12px"></div>
+      <button type="button" class="go wide" id="jSave" style="margin-top:12px" disabled>Save</button>
+      <p class="hint" id="jHint" style="margin-top:12px"></p>
+      <p style="margin-top:12px"><a id="jLink" target="_blank" rel="noopener noreferrer" style="color:inherit" hidden>Read past entries in Notion</a></p>
+    </section>
+  </div>
   <div id="tab-bills" hidden>
 
   <section>
@@ -161,7 +174,7 @@ label input,label select{margin-top:4px;color:var(--ink);font-size:17px}
 
 <script>
 var $ = function (id) { return document.getElementById(id); };
-var PAGE = '2.5', NEEDS = '2.1';    // this page, and the oldest script it works with
+var PAGE = '2.6', NEEDS = '2.3';    // this page, and the oldest script it works with
 var S = null, N = null, trip = null, form = { kind: '', place: '', other: false }, day = '', side = '', tab = 'home', kid = 0, week = { home: 0, work: 0 }, both = false, WEEKS = 26, more = false, ask = '', sure = '', many = '', busy = false, times = false, noting = false, queue = load(), sending = false, toastT, link = get('li_link');
 
 function get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
@@ -189,10 +202,10 @@ function dayName(d, long) { return new Date(d + 'T12:00').toLocaleDateString('en
 function clock(ms) { return new Date(ms).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }); }
 function t12(hm) { return clock(new Date(S.today + 'T' + hm).getTime()); }
 function show(s) {
-  if (!s.kids) { $('notes').textContent = ''; $('notes').appendChild(el('p', { class: 'note' }, 'The script is older than this page. In Apps Script, paste the newest code, then Deploy, Manage deployments, Edit, New version.')); $('today').textContent = dayName(s.today, true); $('sub').textContent = ''; return; }
+  if (!s.kids) { $('notes').textContent = ''; $('notes').appendChild(el('p', { class: 'note' }, 'The script is older than this page. In Apps Script, paste the newest code, then Deploy, Manage deployments, Edit, New version.')); $('today').textContent = new Date(s.today + 'T12:00').toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' }); $('sub').textContent = ''; return; }
   S = s; names(s.names);
   if (s.trip && !trip) trip = s.trip;
-  $('today').textContent = dayName(s.today, true);
+  $('today').textContent = new Date(s.today + 'T12:00').toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
   drawSub();
   var n = $('notes'); n.textContent = '';
   if (!s.on) n.appendChild(el('p', { class: 'note' }, 'The script is off, so alarms and drop-offs won\'t update. Run turnOn in Apps Script.'));
@@ -238,7 +251,8 @@ function drawTabs() {
     if (x[0] === 'bills' && n) { b.setAttribute('aria-label', 'Bills, ' + n + ' due this week'); b.appendChild(el('i', {}, n)); }
     box.appendChild(b);
   });
-  ['home', 'work', 'appts', 'bills'].forEach(function (x) { $('tab-' + x).hidden = tab !== x; });
+  $('openJ').setAttribute('aria-pressed', tab === 'journal'); if (S.journal) { $('jLink').href = S.journal; $('jLink').hidden = false; }
+  ['home', 'work', 'appts', 'bills', 'journal'].forEach(function (x) { $('tab-' + x).hidden = tab !== x; });
   $('tabs').hidden = false;
 }
 
@@ -538,6 +552,31 @@ function send() {
 }
 window.addEventListener('online', send);
 
+// ---- journal. What you type stays on this phone until Notion has it.
+var J = get('li_draft') || { text: '', type: 'Journal' }, savingJ = false;
+function keepJ() { put('li_draft', J.text ? J : null); }
+function drawJ() {
+  var box = $('jType'); box.textContent = '';
+  ['Journal', 'Idea', 'Note'].forEach(function (t) { box.appendChild(el('button', { type: 'button', 'aria-pressed': J.type === t, on: function () { J.type = t; keepJ(); drawJ(); } }, t)); });
+  $('jSave').disabled = savingJ || !J.text.trim(); $('jSave').textContent = savingJ ? 'Saving' : 'Save'; $('jText').readOnly = savingJ;
+  $('jHint').textContent = J.failed ? J.failed : 'Goes to the Log in BUJO. Until you save, it stays on this phone.';
+}
+$('jText').value = J.text;
+$('jText').oninput = function () { J.text = this.value; delete J.failed; delete J.id; keepJ(); drawJ(); };
+$('jSave').onclick = function () {
+  if (savingJ || !J.text.trim()) return;
+  var now = Date.now(); if (!J.id) { J.id = 'j' + now; J.at = J.at || now; }
+  savingJ = true; delete J.failed; keepJ(); drawJ();
+  run('journal', { id: J.id, at: J.at, type: J.type, text: J.text }, function () {
+    savingJ = false; J = { text: '', type: 'Journal' }; $('jText').value = ''; keepJ(); drawJ(); say('Saved to BUJO.');
+  }, function (e) {
+    var m = clean(e); savingJ = false;
+    J.failed = noSignal(m) ? 'Not saved yet, no signal. It\'s still on this phone. Tap Save again when you\'re back.' : /doesn't have/.test(m) ? 'The script needs its update before it can save this. Your entry is still on this phone.' : m;
+    keepJ(); drawJ(); say(noSignal(m) ? 'Not saved yet. Your entry is still here.' : m);
+  });
+};
+$('openJ').onclick = function () { if (!S) { say('Still loading. Try again in a second.'); return; } if (tab === 'journal') { tab = 'home'; } else { tab = 'journal'; } day = side = ''; both = false; drawJ(); redraw(); window.scrollTo(0, 0); };
+
 // ---- appointments
 var A = null, allAppts = false;
 function field(box, label, type, key, more) { var l = el('label', {}, label), i = el('input', more || {}); i.type = type; i.value = A[key] || ''; i.oninput = function () { A[key] = i.value; }; l.appendChild(i); box.appendChild(l); return i; }
@@ -660,6 +699,7 @@ $('cSave').onclick = function () {
 };
 $('forget').onclick = function () {
   var b = this;
+  if (J.text.trim()) { say('You have a journal entry that isn\'t saved yet. Save it or clear it first.'); return; }
   if (queue.length) { say('Still sending your last tap. Try again in a moment.'); return; }
   if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Tap again to disconnect'; setTimeout(function () { b.dataset.sure = ''; b.textContent = 'Disconnect this phone'; }, 4000); return; }
   put('li_link', null); put('li_names', null); location.reload();
