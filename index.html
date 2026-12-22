@@ -10,7 +10,7 @@
 :root{--bg:#e9eeec;--card:#fff;--ink:#17211d;--soft:#56645e;--line:#cfd8d4;--go:#1d5644;--go-ink:#fff;--late:#a8321f;--late-bg:#fbe9e5;--mark:#dcebe4;color-scheme:light}
 @media (prefers-color-scheme:dark){:root{--bg:#101614;--card:#1a2320;--ink:#e8efec;--soft:#9fb0a9;--line:#33403b;--go:#7fcbb0;--go-ink:#0d1f18;--late:#ff9d8a;--late-bg:#3a201b;--mark:#22362e;color-scheme:dark}}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.4 system-ui,-apple-system,Roboto,sans-serif;padding:16px 14px 96px}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.4 system-ui,-apple-system,Roboto,sans-serif;padding:16px 14px 120px}
 main{max-width:480px;margin:0 auto}
 h1{font-size:26px;line-height:1.2;margin:4px 0 2px;letter-spacing:-.01em}
 h2{font-size:19px;margin:0 0 12px}
@@ -64,7 +64,17 @@ label input,label select{margin-top:4px;color:var(--ink);font-size:17px}
 .form .go{margin-top:12px}
 .note{background:var(--late-bg);color:var(--late);border-radius:10px;padding:10px 14px;margin-top:12px;font-size:15px}
 .link{border:0;padding:8px 0;text-decoration:underline;color:var(--soft);min-height:44px}
-#toast{position:fixed;left:14px;right:14px;bottom:18px;max-width:480px;margin:auto;background:var(--ink);color:var(--bg);border-radius:12px;padding:14px 16px;display:none}
+.tabs{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);padding:6px 14px calc(6px + env(safe-area-inset-bottom))}
+.tabs div{max-width:480px;margin:0 auto;display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px}
+.tabs button{border:0;min-height:52px;font-weight:650;color:var(--soft)}
+.tabs button[aria-selected=true]{background:var(--go);color:var(--go-ink)}
+.next{background:var(--mark);border-radius:14px;padding:14px 16px;margin-top:14px}
+.next b{display:block;font-size:24px;line-height:1.25}
+.when{display:grid;grid-template-columns:84px 1fr auto;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.when b{white-space:nowrap}
+.daylabel{font-weight:650;margin:16px 0 4px}
+.daylabel:first-child{margin-top:0}
+#toast{position:fixed;left:14px;right:14px;bottom:84px;max-width:480px;margin:auto;background:var(--ink);color:var(--bg);border-radius:12px;padding:14px 16px;display:none}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -83,22 +93,26 @@ label input,label select{margin-top:4px;color:var(--ink);font-size:17px}
   <h1 id="today">Loading</h1>
   <p id="sub" class="soft">Getting your calendar.</p>
   <div id="notes"></div>
-  <h2 class="area first" id="homeTitle">Home</h2>
+  <div id="tab-home">
+  <div id="next"></div>
   <div id="nights" class="nights" aria-label="Whose night, next 7 days"></div>
   <p class="hint" id="homeHint">Where he sleeps. Tap a day to change it.</p>
   <section id="homeDay" hidden></section>
   <section id="trip"></section>
+  <section id="times"></section>
   <details class="later"><summary>Later days</summary><section style="margin-top:0"><div id="homeLater"></div>
     <label style="margin-top:0">Change a later night<input id="homePick" type="date"></label></section></details>
 
-  <h2 class="area">Work</h2>
+  </div>
+  <div id="tab-work" hidden>
   <div id="workdays" class="nights" aria-label="Work, next 7 days"></div>
   <p class="hint" id="workHint">Tap a day to change it.</p>
   <section id="workDay" hidden></section>
   <details class="later"><summary>Later days</summary><section style="margin-top:0"><div id="workLater"></div>
     <label style="margin-top:0">Change a later work day<input id="workPick" type="date"></label></section></details>
 
-  <h2 class="area">Bills</h2>
+  </div>
+  <div id="tab-bills" hidden>
 
   <section>
     <div id="bills" class="soft">Loading.</div>
@@ -110,15 +124,17 @@ label input,label select{margin-top:4px;color:var(--ink);font-size:17px}
     </div>
   </section>
 
+  </div>
   <p id="ver" class="soft" style="text-align:center;margin-top:16px"></p>
   <button id="forget" class="link" style="display:block;margin:0 auto">Disconnect this phone</button>
 </main>
+<nav class="tabs" id="tabs" hidden><div role="tablist"></div></nav>
 <div id="toast" role="status"></div>
 
 <script>
 var $ = function (id) { return document.getElementById(id); };
-var PAGE = '1.4', NEEDS = '1.2';    // this page, and the oldest script it works with
-var S = null, N = null, trip = null, form = { kind: '', place: '', other: false }, day = '', side = '', ask = '', sure = '', many = '', busy = false, times = false, noting = false, queue = load(), sending = false, toastT, link = get('li_link');
+var PAGE = '1.5', NEEDS = '1.3';    // this page, and the oldest script it works with
+var S = null, N = null, trip = null, form = { kind: '', place: '', other: false }, day = '', side = '', tab = 'home', more = false, ask = '', sure = '', many = '', busy = false, times = false, noting = false, queue = load(), sending = false, toastT, link = get('li_link');
 
 function get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
 function put(k, v) { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } }
@@ -158,8 +174,51 @@ function show(s) {
   if (day && day < s.today) day = side = '';
   strip(); drawDay();
   $('homePick').min = $('workPick').min = s.today;
-  bills(); marks(); drawTrip();
+  bills(); marks(); drawTrip(); drawTimes(); drawTabs();
   $('ver').textContent = 'App ' + PAGE + ', script ' + s.version;
+}
+
+// ---- tabs
+function drawTabs() {
+  var box = $('tabs').firstChild, soon = new Date(S.today + 'T12:00'); soon.setDate(soon.getDate() + 7); box.textContent = '';
+  var lim = soon.getFullYear() + '-' + ('0' + (soon.getMonth() + 1)).slice(-2) + '-' + ('0' + soon.getDate()).slice(-2), n = S.bills.filter(function (b) { return b.due <= lim; }).length;
+  [['home', N.kid], ['work', 'Work'], ['bills', 'Bills' + (n ? ' (' + n + ')' : '')]].forEach(function (x) {
+    box.appendChild(el('button', { type: 'button', role: 'tab', 'aria-selected': tab === x[0], on: function () { tab = x[0]; if (day) openDay(''); drawTabs(); window.scrollTo(0, 0); } }, x[1]));
+    $('tab-' + x[0]).hidden = tab !== x[0];
+  });
+  $('tabs').hidden = false;
+}
+
+// ---- times
+function t12at(d, hm) { return hm ? clock(new Date(d + 'T' + hm).getTime()) : 'Any time'; }
+function nearDay(d) { var n = Math.round((new Date(d + 'T12:00') - new Date(S.today + 'T12:00')) / 864e5); return n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : dayName(d); }
+function drawTimes() {
+  var box = $('times'), next = $('next'), all = S.times || [], now = Date.now(); box.textContent = next.textContent = ''; box.hidden = !S.times;
+  if (!S.times) return;
+  var up = all.filter(function (x) { return x.at ? new Date(x.day + 'T' + x.at).getTime() > now - 18e5 : x.day >= S.today; });
+  if (up[0]) {
+    var c = el('div', { class: 'next' }); c.appendChild(el('div', { class: 'soft' }, 'Next: ' + nearDay(up[0].day))); c.appendChild(el('b', {}, t12at(up[0].day, up[0].at))); c.appendChild(el('div', {}, up[0].text)); next.appendChild(c);
+  }
+  box.appendChild(el('h2', {}, 'Drop-offs and pickups'));
+  if (!up.length) box.appendChild(el('p', { class: 'soft' }, 'Nothing in the next two weeks.'));
+  var days = []; up.forEach(function (x) { if (days.indexOf(x.day) < 0) days.push(x.day); });
+  (more ? days : days.slice(0, 3)).forEach(function (d) { box.appendChild(el('p', { class: 'daylabel' }, nearDay(d))); dayTimes(box, up, d); });
+  if (days.length > 3) box.appendChild(el('button', { type: 'button', class: 'link', on: function () { more = !more; drawTimes(); } }, more ? 'Show less' : 'Show all two weeks'));
+  if ((S.trips || []).length) {
+    box.appendChild(el('h2', { style: 'margin:20px 0 4px' }, 'What actually happened'));
+    S.trips.slice(0, 5).forEach(function (t) {
+      var r = el('div', { class: 'row' }), i = el('div', {}), bits = []; if (t.left) bits.push('left ' + clock(t.left)); if (t.arrived) bits.push('got there ' + clock(t.arrived)); bits.push((t.kind === 'pick' ? 'picked up ' : 'dropped off ') + clock(t.done));
+      i.appendChild(el('div', {}, (t.kind === 'pick' ? 'Picked up from ' : 'Dropped off at ') + t.place));
+      i.appendChild(el('div', { class: 'soft' }, new Date(t.done).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }) + ': ' + bits.join(', '))); r.appendChild(i); box.appendChild(r);
+    });
+  }
+}
+function dayTimes(box, list, d) {
+  list.filter(function (x) { return x.day === d; }).forEach(function (x) {
+    var r = el('div', { class: 'when' }); r.appendChild(el('b', {}, t12at(d, x.at))); r.appendChild(el('div', {}, x.text));
+    if (d === S.today && !trip && (x.type === 'drop' || x.type === 'pick')) r.appendChild(el('button', { type: 'button', on: function () { form = { kind: x.type, place: N.places[0], other: false }; drawTrip(); $('trip').scrollIntoView({ block: 'center' }); } }, 'Start'));
+    box.appendChild(r);
+  });
 }
 
 // ---- the week
@@ -209,6 +268,7 @@ function drawDay() {
     return;
   }
   if (side === 'home') {
+  if ((S.times || []).some(function (x) { return x.day === day; })) dayTimes(box, S.times, day);
   box.appendChild(el('p', { class: 'ask' }, 'Where does ' + N.kid + ' sleep that night?'));
   function sleep(to) {
     if (who === to) return;
@@ -315,6 +375,7 @@ function send() {
   sending = true; var q = queue[0];
   run('trip', q, function (r) {
     sending = false; queue.shift(); store();
+    if (q.step === 'done') refresh();
     if (!queue.length) say(q.step === 'note' ? 'Note saved.' : r.saved ? 'Saved ' + clock(q.at) + '.' : 'Saved ' + clock(q.at) + '. Notion will catch up within the hour.');
     send();
   }, function (e) {
@@ -369,14 +430,14 @@ function marks() {
 function names(n) {
   if (!n || N && JSON.stringify(N) === JSON.stringify(n)) return;
   N = n; put('li_names', n);
-  $('homeTitle').textContent = n.kid; drawTrip();
+  drawTrip();
 }
 queue.forEach(function (q) { if (!trip || trip.id !== q.id) trip = { id: q.id, kind: q.kind, place: q.place }; if (q.step !== 'note') trip[q.step] = q.at; trip.note = q.note || ''; });
 function refresh() {
   run('state', {}, show, function (e) { if (!S) { $('today').textContent = 'Couldn\'t load'; $('sub').textContent = clean(e) + '. Reload to try again.'; } });
 }
 function start() { $('connect').hidden = true; $('app').hidden = false; names(get('li_names')); drawTrip(); send(); refresh(); }
-function disconnected() { $('app').hidden = true; $('connect').hidden = false; $('cMsg').hidden = false; $('cMsg').textContent = 'That key isn\'t right, or it was replaced. Enter the current one.'; $('cUrl').value = link ? link.url : ''; put('li_link', null); }
+function disconnected() { $('app').hidden = $('tabs').hidden = true; $('connect').hidden = false; $('cMsg').hidden = false; $('cMsg').textContent = 'That key isn\'t right, or it was replaced. Enter the current one.'; $('cUrl').value = link ? link.url : ''; put('li_link', null); }
 $('cSave').onclick = function () {
   var b = this, u = $('cUrl').value.trim(), k = $('cKey').value.trim(), m = $('cMsg');
   function bad(t) { b.disabled = false; m.hidden = false; m.textContent = t; }
