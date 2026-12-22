@@ -70,6 +70,9 @@ label input,label select{margin-top:4px;color:var(--ink);font-size:17px}
 .tabs div{max-width:480px;margin:0 auto;display:grid;grid-auto-columns:1fr;grid-auto-flow:column;gap:3px}
 .tabs button{border:0;padding:8px 0;min-height:52px;min-width:0;font-weight:650;font-size:15px;color:var(--soft);position:relative}
 .tabs i{position:absolute;top:3px;right:4px;font-style:normal;font-size:12px;line-height:18px;min-width:18px;padding:0 4px;border-radius:9px;background:var(--late);color:var(--card)}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.acts button{min-height:44px;font-size:15px;padding:6px 12px}
+.acts button[aria-pressed=true]{background:var(--mark);border-color:var(--go);font-weight:650}
 .weeks{display:flex;align-items:center;justify-content:space-between;margin-top:14px}
 .weeks+.nights{margin-top:4px}
 .weeks button{min-width:52px;font-size:22px;line-height:1;background:var(--card)}
@@ -152,7 +155,7 @@ label input,label select{margin-top:4px;color:var(--ink);font-size:17px}
 
 <script>
 var $ = function (id) { return document.getElementById(id); };
-var PAGE = '2.1', NEEDS = '1.6';    // this page, and the oldest script it works with
+var PAGE = '2.2', NEEDS = '1.6';    // this page, and the oldest script it works with
 var S = null, N = null, trip = null, form = { kind: '', place: '', other: false }, day = '', side = '', tab = 'home', kid = 0, week = { home: 0, work: 0 }, both = false, WEEKS = 26, more = false, ask = '', sure = '', many = '', busy = false, times = false, noting = false, queue = load(), sending = false, toastT, link = get('li_link');
 
 function get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
@@ -260,17 +263,35 @@ function drawPlan(box, d) {
   if (!rows.length) box.appendChild(el('p', {}, 'Nothing planned.'));
 }
 /** Concerts, games, graduation: the ones to plan around, however far out. */
-var allBig = false;
+var allBig = false, offOpen = false;
 function drawBig(all) {
   var box = $('big'), list = all.filter(function (x) { return x.big; }); box.textContent = ''; box.hidden = Me().strict;
   if (box.hidden) return;
   box.appendChild(el('h2', { style: 'margin-bottom:4px' }, "Don't miss"));
-  if (!list.length) { box.appendChild(el('p', { class: 'soft' }, 'Nothing posted yet. School events, games and appointments show here.')); return; }
+  box.appendChild(el('p', { class: 'hint', style: 'margin:0 0 10px' }, 'Picked from the school\'s website calendar, plus games and appointments.'));
+  if (!list.length) box.appendChild(el('p', { class: 'soft' }, 'Nothing here right now. School events, games and appointments show here.'));
   (allBig ? list : list.slice(0, 4)).forEach(function (x) {
     var r = el('div', { class: 'row' }), i = el('div', {}), bits = [nearDay(x.day)]; if (x.to) bits[0] += ' to ' + dayName(x.to); if (x.at) bits.push(t12at(x.day, x.at) + (x.end ? ' to ' + t12at(x.day, x.end) : ''));
-    i.appendChild(el('div', { style: 'font-weight:650' }, x.text)); i.appendChild(el('div', {}, bits.join(', '))); if (x.where) i.appendChild(el('div', { class: 'soft' }, x.where)); if (x.warn) i.appendChild(el('div', { class: 'warn' }, x.warn)); r.appendChild(i); box.appendChild(r);
+    i.appendChild(el('div', { style: 'font-weight:650' }, x.text)); i.appendChild(el('div', {}, bits.join(', '))); if (x.where) i.appendChild(el('div', { class: 'soft' }, x.where)); if (x.warn) i.appendChild(el('div', { class: 'warn' }, x.warn)); r.appendChild(i);
+    if (x.hide) {
+      var who = Me().name, g = el('div', { class: 'acts' }), m = el('button', { type: 'button', 'aria-pressed': !!x.mine, 'aria-label': (x.mine ? 'Take off my calendar: ' : 'Add to my calendar: ') + x.text }, x.mine ? 'On my calendar' : 'Add to my calendar');
+      m.onclick = function () { call('mine', { kid: who, k: x.hide, on: !x.mine }, m, function (s) { show(s); say(x.mine ? 'Taken off your calendar.' : 'Added to your calendar, with reminders a week and a day ahead.'); }); };
+      var b = el('button', { type: 'button', 'aria-label': 'Remove ' + x.text }, 'Remove');
+      b.onclick = function () { call('hide', { kid: who, k: x.hide }, b, function (s) { show(s); say('Removed. To undo it, open Removed at the bottom of this list.'); }); };
+      g.appendChild(m); g.appendChild(b); i.appendChild(g);
+    }
+    box.appendChild(r);
   });
   if (list.length > 4) box.appendChild(el('button', { type: 'button', class: 'link', on: function () { allBig = !allBig; drawBig(all); } }, allBig ? 'Show less' : 'Show all ' + list.length));
+  var off = K().removed || [];
+  if (!off.length) return;
+  var d = el('details', { class: 'later', style: 'margin-top:4px' }); d.open = offOpen; d.ontoggle = function () { offOpen = d.open; }; d.appendChild(el('summary', {}, 'Removed (' + off.length + ')'));
+  off.forEach(function (x) {
+    var r = el('div', { class: 'row' }), i = el('div', {}), b = el('button', { type: 'button', 'aria-label': 'Put back ' + x.text }, 'Put back'), who = Me().name;
+    i.appendChild(el('div', {}, x.text)); i.appendChild(el('div', { class: 'soft' }, dayName(x.day))); r.appendChild(i);
+    b.onclick = function () { call('unhide', { kid: who, k: x.k }, b, function (s) { show(s); say('It\'s back.'); }); }; r.appendChild(b); d.appendChild(r);
+  });
+  box.appendChild(d);
 }
 function drawTimes() {
   var box = $('times'), next = $('next'), all = K().times, strict = Me().strict, now = Date.now(); box.textContent = next.textContent = '';
