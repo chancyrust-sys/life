@@ -65,8 +65,8 @@ label input,label select{margin-top:4px;color:var(--ink);font-size:17px}
 .note{background:var(--late-bg);color:var(--late);border-radius:10px;padding:10px 14px;margin-top:12px;font-size:15px}
 .link{border:0;padding:8px 0;text-decoration:underline;color:var(--soft);min-height:44px}
 .tabs{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);padding:6px 14px calc(6px + env(safe-area-inset-bottom))}
-.tabs div{max-width:480px;margin:0 auto;display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px}
-.tabs button{border:0;min-height:52px;font-weight:650;color:var(--soft)}
+.tabs div{max-width:480px;margin:0 auto;display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
+.tabs button{border:0;padding:8px 4px;min-height:52px;font-weight:650;color:var(--soft)}
 .tabs button[aria-selected=true]{background:var(--go);color:var(--go-ink)}
 .next{background:var(--mark);border-radius:14px;padding:14px 16px;margin-top:14px}
 .next b{display:block;font-size:24px;line-height:1.25}
@@ -112,6 +112,11 @@ label input,label select{margin-top:4px;color:var(--ink);font-size:17px}
     <label style="margin-top:0">Change a later work day<input id="workPick" type="date"></label></section></details>
 
   </div>
+  <div id="tab-appts" hidden>
+    <button id="addAppt" class="go wide" style="margin-top:14px">Add an appointment</button>
+    <section id="apptForm" hidden></section>
+    <section id="appts"></section>
+  </div>
   <div id="tab-bills" hidden>
 
   <section>
@@ -133,7 +138,7 @@ label input,label select{margin-top:4px;color:var(--ink);font-size:17px}
 
 <script>
 var $ = function (id) { return document.getElementById(id); };
-var PAGE = '1.5', NEEDS = '1.3';    // this page, and the oldest script it works with
+var PAGE = '1.6', NEEDS = '1.4';    // this page, and the oldest script it works with
 var S = null, N = null, trip = null, form = { kind: '', place: '', other: false }, day = '', side = '', tab = 'home', more = false, ask = '', sure = '', many = '', busy = false, times = false, noting = false, queue = load(), sending = false, toastT, link = get('li_link');
 
 function get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
@@ -174,7 +179,7 @@ function show(s) {
   if (day && day < s.today) day = side = '';
   strip(); drawDay();
   $('homePick').min = $('workPick').min = s.today;
-  bills(); marks(); drawTrip(); drawTimes(); drawTabs();
+  bills(); marks(); drawTrip(); drawTimes(); appts(); drawTabs();
   $('ver').textContent = 'App ' + PAGE + ', script ' + s.version;
 }
 
@@ -182,7 +187,7 @@ function show(s) {
 function drawTabs() {
   var box = $('tabs').firstChild, soon = new Date(S.today + 'T12:00'); soon.setDate(soon.getDate() + 7); box.textContent = '';
   var lim = soon.getFullYear() + '-' + ('0' + (soon.getMonth() + 1)).slice(-2) + '-' + ('0' + soon.getDate()).slice(-2), n = S.bills.filter(function (b) { return b.due <= lim; }).length;
-  [['home', N.kid], ['work', 'Work'], ['bills', 'Bills' + (n ? ' (' + n + ')' : '')]].forEach(function (x) {
+  [['home', N.kid], ['work', 'Work'], ['appts', 'Appts'], ['bills', 'Bills' + (n ? ' (' + n + ')' : '')]].forEach(function (x) {
     box.appendChild(el('button', { type: 'button', role: 'tab', 'aria-selected': tab === x[0], on: function () { tab = x[0]; if (day) openDay(''); drawTabs(); window.scrollTo(0, 0); } }, x[1]));
     $('tab-' + x[0]).hidden = tab !== x[0];
   });
@@ -387,6 +392,55 @@ function send() {
 }
 window.addEventListener('online', send);
 
+// ---- appointments
+var A = null, allAppts = false;
+function field(box, label, type, key, more) { var l = el('label', {}, label), i = el('input', more || {}); i.type = type; i.value = A[key] || ''; i.oninput = function () { A[key] = i.value; }; l.appendChild(i); box.appendChild(l); return i; }
+function appts() {
+  var box = $('appts'), list = S.appts || []; box.textContent = '';
+  box.appendChild(el('h2', {}, 'Coming up'));
+  if (!list.length) { box.appendChild(el('p', { class: 'soft' }, 'Nothing in the next two months.')); return; }
+  (allAppts ? list : list.slice(0, 6)).forEach(function (a) {
+    var r = el('div', { class: 'row' }), d = el('div', {});
+    d.appendChild(el('div', { style: 'font-weight:650' }, (a.who ? a.who + ': ' : '') + a.title));
+    d.appendChild(el('div', {}, nearDay(a.day) + ', ' + t12at(a.day, a.at) + ' to ' + t12at(a.day, a.end)));
+    if (a.where) d.appendChild(el('div', { class: 'soft' }, a.where));
+    if (a.ride) d.appendChild(el('div', { class: 'soft' }, 'Ride set up'));
+    r.appendChild(d);
+    if (a.added) {
+      var b = el('button', { type: 'button', 'aria-label': 'Remove ' + a.title }, 'Remove');
+      b.onclick = function () { if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Sure?'; setTimeout(function () { b.dataset.sure = ''; b.textContent = 'Remove'; }, 4000); return; } call('unappt', { id: a.id }, b, function (s) { show(s); say('Removed.'); }); };
+      r.appendChild(b);
+    }
+    box.appendChild(r);
+  });
+  if (list.length > 6) box.appendChild(el('button', { type: 'button', class: 'link', on: function () { allAppts = !allAppts; appts(); } }, allAppts ? 'Show less' : 'Show all ' + list.length));
+}
+$('addAppt').onclick = function () { A = { who: N.who[0], virtual: false, ride: false, mins: 60, day: S.today }; apptForm(); };
+function apptForm() {
+  var box = $('apptForm'); box.textContent = ''; box.hidden = !A; $('addAppt').hidden = !!A; if (!A) return;
+  function set(k, v) { return function () { A[k] = v; if (k === 'who' && v !== N.who[0] || k === 'virtual' && v) A.ride = false; apptForm(); }; }
+  box.appendChild(el('p', { class: 'ask' }, 'Who is it for?'));
+  options(box, N.who.map(function (w, i) { return [i ? w : 'Me', set('who', w), A.who === w]; }));
+  field(box, 'What is it?', 'text', 'title', { placeholder: 'Like: dentist' });
+  var two = el('div', { class: 'two' }); field(two, 'Day', 'date', 'day', { min: S.today }); field(two, 'Time', 'time', 'at'); box.appendChild(two);
+  box.appendChild(el('p', { class: 'ask' }, 'How long?'));
+  options(box, [[30, '30 min'], [60, '1 hour'], [120, '2 hours']].map(function (x) { return [x[1], set('mins', x[0]), A.mins === x[0]]; }), 'three');
+  box.appendChild(el('p', { class: 'ask' }, 'Where?'));
+  options(box, [['In person', set('virtual', false), !A.virtual], ['Virtual', set('virtual', true), A.virtual]]);
+  if (!A.virtual) field(box, 'Address' + (A.ride ? '' : ' (optional)'), 'text', 'where');
+  if (!A.virtual && A.who === N.who[0]) {
+    box.appendChild(el('p', { class: 'ask' }, 'Need a ride?'));
+    options(box, [['No', set('ride', false), !A.ride], ['Yes', set('ride', true), A.ride]]);
+    if (A.ride) box.appendChild(el('p', { class: 'hint' }, 'Your ride sees the times and the address, not what it\'s for.'));
+  }
+  if (A.who === N.kid) box.appendChild(el('p', { class: 'hint' }, 'This also goes on ' + N.kid + '\'s shared calendar.'));
+  field(box, 'Note to yourself (optional)', 'text', 'note');
+  var save = el('button', { type: 'button', class: 'go wide', style: 'margin-top:14px' }, 'Add it');
+  save.onclick = function () { call('appt', A, save, function (s) { A = null; apptForm(); show(s); say(s.said); }); };
+  box.appendChild(save);
+  box.appendChild(el('button', { type: 'button', class: 'link', on: function () { A = null; apptForm(); } }, 'Never mind'));
+}
+
 // ---- bills
 function bills() {
   var box = $('bills'); box.textContent = '';
@@ -457,7 +511,7 @@ $('forget').onclick = function () {
   put('li_link', null); put('li_names', null); location.reload();
 };
 if (link) start(); else $('connect').hidden = false;
-document.addEventListener('visibilitychange', function () { if (link && !document.hidden && S && !document.querySelector('.form:not([hidden])') && !queue.length && !day && !noting && !busy) refresh(); });
+document.addEventListener('visibilitychange', function () { if (link && !document.hidden && S && !document.querySelector('.form:not([hidden])') && !queue.length && !day && !noting && !busy && !A) refresh(); });
 </script>
 </body>
 </html>
