@@ -152,7 +152,7 @@ label input,label select{margin-top:4px;color:var(--ink);font-size:17px}
 
 <script>
 var $ = function (id) { return document.getElementById(id); };
-var PAGE = '2.0', NEEDS = '1.6';    // this page, and the oldest script it works with
+var PAGE = '2.1', NEEDS = '1.6';    // this page, and the oldest script it works with
 var S = null, N = null, trip = null, form = { kind: '', place: '', other: false }, day = '', side = '', tab = 'home', kid = 0, week = { home: 0, work: 0 }, both = false, WEEKS = 26, more = false, ask = '', sure = '', many = '', busy = false, times = false, noting = false, queue = load(), sending = false, toastT, link = get('li_link');
 
 function get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
@@ -524,7 +524,11 @@ function appts() {
     d.appendChild(el('div', { style: 'font-weight:650' }, (a.who ? a.who + ': ' : '') + a.title));
     d.appendChild(el('div', {}, nearDay(a.day) + ', ' + t12at(a.day, a.at) + ' to ' + t12at(a.day, a.end)));
     if (a.where) d.appendChild(el('div', { class: 'soft' }, a.where));
-    if (a.ride) d.appendChild(el('div', { class: 'soft' }, 'Ride set up'));
+    (a.shuttle || []).forEach(function (x) {
+      var s = el('div', { class: 'when', style: 'margin-top:6px;padding:6px 0 0' }), i = el('div', {}, x.text); s.appendChild(el('b', {}, t12at(a.day, x.at)));
+      if (x.where) i.appendChild(el('div', { class: 'soft' }, x.where)); s.appendChild(i); d.appendChild(s);
+    });
+    if (a.ride && !(a.shuttle || []).length) d.appendChild(el('div', { class: 'soft' }, 'Ride set up'));
     r.appendChild(d);
     if (a.added) {
       var b = el('button', { type: 'button', 'aria-label': 'Remove ' + a.title }, 'Remove');
