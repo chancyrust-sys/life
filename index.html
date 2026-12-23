@@ -17,12 +17,39 @@
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.4 system-ui,-apple-system,Roboto,sans-serif;padding:16px 14px 120px}
 main{max-width:480px;margin:0 auto}
-h1{font-size:26px;line-height:1.2;margin:4px 0 2px;letter-spacing:-.01em}
+h1{min-width:0;font-size:26px;line-height:1.2;margin:4px 0 2px;letter-spacing:-.01em}
 h2{font-size:19px;margin:0 0 12px}
 p{margin:0}
 .headrow{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
-#openJ{flex:none;background:var(--card);font-weight:650}
-#openJ[aria-pressed=true]{background:var(--go);color:var(--go-ink);border-color:var(--go)}
+.list button{display:flex;width:100%;justify-content:space-between;gap:10px;text-align:left;border:0;border-top:1px solid var(--line);border-radius:0;padding:12px 0;align-items:center;overflow-wrap:anywhere}
+.list button:first-child{border-top:0}
+.list span{color:var(--soft);font-size:15px;flex:none;max-width:45%;text-align:right}
+.facts{margin:0}
+.facts dt{color:var(--soft);font-size:15px;margin-top:10px}
+.facts dd{margin:0;overflow-wrap:anywhere;white-space:pre-line}
+.facts button{min-height:40px;padding:4px 12px;margin-left:10px;font-size:15px}
+#tab-prov a{color:inherit}
+.said{white-space:pre-line;font-size:16px;margin-top:4px}
+.subs{display:flex;gap:4px;margin-top:12px;overflow-x:auto}
+.subs button{flex:1;min-height:44px;padding:6px 4px;font-size:15px;font-weight:650;color:var(--soft);background:var(--card);border-color:transparent;position:relative;white-space:nowrap}
+.subs button[aria-selected=true]{border-color:var(--go);color:var(--ink);background:var(--mark)}
+.subs i{font-style:normal;font-size:12px;margin-left:5px;padding:0 5px;border-radius:9px;background:var(--late);color:var(--card)}
+.ln{display:flex;align-items:center;border-top:1px solid var(--line)}
+.ln:first-of-type{border-top:0}
+.ln>button:first-child,.ln>div{flex:1;min-width:0;display:flex;gap:10px;align-items:flex-start;text-align:left;border:0;padding:11px 0;overflow-wrap:anywhere;border-radius:0}
+.ln .sy{flex:none;width:24px;text-align:center;font-size:19px;line-height:1.25}
+.ln .off{color:var(--soft)}
+.ln .cut{text-decoration:line-through}
+.ln .dots3{border:0;min-width:44px;color:var(--soft);padding:0}
+.rate{display:grid;grid-template-columns:104px repeat(5,1fr);gap:5px;align-items:center;margin-bottom:6px;font-size:15px}
+.rate button{padding:0;min-width:0;min-height:44px}
+.rate button[aria-pressed=true]{background:var(--go);color:var(--go-ink);border-color:var(--go)}
+.four{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:8px 0}
+.four button{padding:4px 0;min-height:44px;font-size:15px}
+.four button[aria-pressed=true]{background:var(--mark);border-color:var(--go);font-weight:650}
+.write{display:flex;gap:8px}
+.write input{flex:1;min-width:0}
+.write button{flex:none}
 #jText{width:100%;color:var(--ink);min-height:240px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);line-height:1.5;resize:vertical}
 .soft{color:var(--soft);font-size:15px}
 section{background:var(--card);border-radius:14px;padding:16px;margin-top:14px}
@@ -49,6 +76,7 @@ button:disabled{opacity:.45;cursor:default}
 .ask{font-weight:650;margin:16px 0 8px}
 .ask:first-child{margin-top:0}
 .three{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+.gap{margin-bottom:12px}
 .big{min-height:72px;font-size:21px;width:100%}
 .top{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:6px}
 .top h2{margin:0}
@@ -112,9 +140,10 @@ label input,label select{margin-top:4px;color:var(--ink);font-size:17px}
   </section>
 </main>
 <main id="app" hidden>
-  <div class="headrow"><h1 id="today">Loading</h1><button type="button" id="openJ">Journal</button></div>
+  <div class="headrow"><h1 id="today">Loading</h1></div>
   <p id="sub" class="soft">Getting your calendar.</p>
   <div id="notes"></div>
+  <div id="subs" class="subs" role="tablist"></div>
   <div id="tab-home">
   <div id="next"></div>
   <div id="homeWeek" class="weeks"></div>
@@ -152,6 +181,8 @@ label input,label select{margin-top:4px;color:var(--ink);font-size:17px}
       <p style="margin-top:12px"><a id="jLink" target="_blank" rel="noopener noreferrer" style="color:inherit" hidden>Read past entries in Notion</a></p>
     </section>
   </div>
+  <div id="tab-prov" hidden></div>
+  <div id="tab-bujo" hidden></div>
   <div id="tab-bills" hidden>
 
   <section>
@@ -174,7 +205,7 @@ label input,label select{margin-top:4px;color:var(--ink);font-size:17px}
 
 <script>
 var $ = function (id) { return document.getElementById(id); };
-var PAGE = '2.6', NEEDS = '2.3';    // this page, and the oldest script it works with
+var PAGE = '2.8', NEEDS = '2.6';    // this page, and the oldest script it works with
 var S = null, N = null, trip = null, form = { kind: '', place: '', other: false }, day = '', side = '', tab = 'home', kid = 0, week = { home: 0, work: 0 }, both = false, WEEKS = 26, more = false, ask = '', sure = '', many = '', busy = false, times = false, noting = false, queue = load(), sending = false, toastT, link = get('li_link');
 
 function get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
@@ -215,7 +246,7 @@ function show(s) {
   if (day && day < s.today) day = side = '';
   strip(); drawDay();
   $('homePick').min = $('workPick').min = s.today;
-  bills(); marks(); drawTrip(); drawTimes(); appts(); drawTabs();
+  bills(); marks(); drawTrip(); drawTimes(); appts(); drawTabs(); if (tab === 'bujo') openB(true); else if (tab === 'journal') drawJ();
   $('ver').textContent = 'App ' + PAGE + ', script ' + s.version;
 }
 
@@ -239,20 +270,35 @@ function drawSub() {
   $('sub').textContent = t.join(' ');
 }
 
-// ---- tabs
+// ---- three sections, each with its own row of pages
+var SECT = { home: 'family', work: 'family', appts: 'family', bujo: 'bujo', journal: 'bujo', bills: 'money', prov: 'money' }, lastIn = get('li_last') || {};
+tab = lastIn.now && SECT[lastIn.now] ? lastIn.now : 'home';
+if (tab === 'prov') tab = 'bills';
+function go(to, k) {
+  var again = to === tab && (to !== 'home' || k === kid); tab = to;
+  if (to === 'home' && k !== undefined && kid !== k) { kid = k; week.home = 0; more = false; if (!trip) form = { kind: '', place: '', other: false }; times = noting = false; }
+  if (to === 'prov') { P.p = P.a = P.h = null; asking++; }
+  if (to === 'bujo' && again) B.day = '';
+  day = side = ''; both = false; lastIn.now = to; lastIn[SECT[to]] = to; put('li_last', lastIn);
+  if (to === 'journal') drawJ();
+  redraw(); window.scrollTo(0, 0);
+  if (to === 'prov') { drawP(); if (!P.list) loadP(); }
+  if (to === 'bujo') openB(again);
+}
 function drawTabs() {
-  var box = $('tabs').firstChild, soon = new Date(S.today + 'T12:00'); soon.setDate(soon.getDate() + 7); box.textContent = '';
-  var lim = soon.getFullYear() + '-' + ('0' + (soon.getMonth() + 1)).slice(-2) + '-' + ('0' + soon.getDate()).slice(-2), n = S.bills.filter(function (b) { return b.due <= lim; }).length;
-  N.kids.map(function (k, i) { return ['home', k.name, i]; }).concat([['work', 'Work'], ['appts', 'Appts'], ['bills', 'Bills']]).forEach(function (x) {
-    var b = el('button', { type: 'button', role: 'tab', 'aria-selected': tab === x[0] && (x[0] !== 'home' || kid === x[2]), on: function () {
-      tab = x[0]; if (x[0] === 'home' && kid !== x[2]) { kid = x[2]; week.home = 0; more = false; if (!trip) form = { kind: '', place: '', other: false }; times = noting = false; }
-      day = side = ''; both = false; redraw(); window.scrollTo(0, 0);
-    } }, x[1]);
-    if (x[0] === 'bills' && n) { b.setAttribute('aria-label', 'Bills, ' + n + ' due this week'); b.appendChild(el('i', {}, n)); }
-    box.appendChild(b);
+  var box = $('tabs').firstChild, subs = $('subs'), lim = plusDays(S.today, 7), n = S.bills.filter(function (b) { return b.due <= lim; }).length, sect = SECT[tab];
+  function badge(b, name) { if (n) { b.setAttribute('aria-label', name + ', ' + n + ' due this week'); b.appendChild(el('i', {}, n)); } }
+  box.textContent = subs.textContent = '';
+  [['family', 'Family', 'home'], ['bujo', 'BuJo', 'bujo'], ['money', 'Money', 'bills']].forEach(function (x) {
+    var b = el('button', { type: 'button', role: 'tab', 'aria-selected': sect === x[0], on: function () { if (sect !== x[0]) { var t = lastIn[x[0]] || x[2]; go(t); } } }, x[1]);
+    if (x[0] === 'money') badge(b, 'Money'); box.appendChild(b);
   });
-  $('openJ').setAttribute('aria-pressed', tab === 'journal'); if (S.journal) { $('jLink').href = S.journal; $('jLink').hidden = false; }
-  ['home', 'work', 'appts', 'bills', 'journal'].forEach(function (x) { $('tab-' + x).hidden = tab !== x; });
+  ({ family: N.kids.map(function (k, i) { return ['home', k.name, i]; }).concat([['work', 'Work'], ['appts', 'Appts']]), bujo: [['bujo', 'Day'], ['journal', 'Journal']], money: [['bills', 'Bills'], ['prov', 'Providers']] })[sect].forEach(function (x) {
+    var b = el('button', { type: 'button', role: 'tab', 'aria-selected': tab === x[0] && (x[0] !== 'home' || kid === x[2]), on: function () { go(x[0], x[2]); } }, x[1]);
+    if (x[0] === 'bills') badge(b, 'Bills'); subs.appendChild(b);
+  });
+  if (S.journal) { $('jLink').href = S.journal; $('jLink').hidden = false; }
+  Object.keys(SECT).forEach(function (x) { $('tab-' + x).hidden = tab !== x; });
   $('tabs').hidden = false;
 }
 
@@ -559,7 +605,7 @@ function drawJ() {
   var box = $('jType'); box.textContent = '';
   ['Journal', 'Idea', 'Note'].forEach(function (t) { box.appendChild(el('button', { type: 'button', 'aria-pressed': J.type === t, on: function () { J.type = t; keepJ(); drawJ(); } }, t)); });
   $('jSave').disabled = savingJ || !J.text.trim(); $('jSave').textContent = savingJ ? 'Saving' : 'Save'; $('jText').readOnly = savingJ;
-  $('jHint').textContent = J.failed ? J.failed : 'Goes to the Log in BUJO. Until you save, it stays on this phone.';
+  $('jHint').textContent = J.failed ? J.failed : 'For more than a line. It goes to your Log in Notion. Until you save, it stays on this phone.';
 }
 $('jText').value = J.text;
 $('jText').oninput = function () { J.text = this.value; delete J.failed; delete J.id; keepJ(); drawJ(); };
@@ -575,7 +621,266 @@ $('jSave').onclick = function () {
     keepJ(); drawJ(); say(noSignal(m) ? 'Not saved yet. Your entry is still here.' : m);
   });
 };
-$('openJ').onclick = function () { if (!S) { say('Still loading. Try again in a second.'); return; } if (tab === 'journal') { tab = 'home'; } else { tab = 'journal'; } day = side = ''; both = false; drawJ(); redraw(); window.scrollTo(0, 0); };
+// ---- bujo. Every tap shows right away and waits in a list on this phone until Notion has it.
+var B = { day: '', d: null, busy: false, err: '', text: '', kind: 'Task', top: '', next: '', act: '', edit: '', when: '', check: null, night: false }, bq = get('li_bujo') || [], bSending = false, bAsk = 0;
+var MARKS = { Task: ['\u2610', '\u29c4', '\u25a0'], Event: ['\u25cb', '\u2298', '\u2b24'], Appt: ['\u25b3', '', '\u25b2'] };
+function sym(x) { var m = MARKS[x.type === 'Log' ? 'Event' : x.type]; return x.status === 'Dropped' ? '\u2612' : m ? m[x.status === 'Done' ? 2 : x.status === 'Processing' ? 1 : 0] : '\u2022'; }
+function bDay() { return B.day || S.today; }
+function typingB() { var a = document.activeElement; return a && a.tagName === 'INPUT' && $('tab-bujo').contains(a); }
+function openB(quiet) {
+  var d = bDay(); if (B.d && (B.d.day !== d || B.d.today !== S.today)) { B.d = null; B.check = null; }
+  if (!(quiet && typingB())) drawB();
+  if (bq.length) { sendB(); return; }    // load once everything is saved, so nothing on screen jumps back
+  var mine = ++bAsk; B.busy = true;
+  run('bujo', { day: d }, function (r) { if (mine !== bAsk) return; B.busy = false; B.err = ''; if (bq.length) return; B.d = r; if (!typingB()) drawB(); },
+    function (e) { if (mine !== bAsk) return; B.busy = false; var m = clean(e); B.err = noSignal(m) ? 'No signal. You can still write. It saves when you\'re back.' : /doesn't have/.test(m) ? 'The script needs its update first. Paste the newest code, then deploy a new version.' : m; if (!typingB()) drawB(); });
+}
+function data() { return B.d || (B.d = { today: S.today, day: bDay(), lines: [], check: null, next: [], old: [], later: [], blank: true }); }
+function ship(fn, q) { bq.push({ fn: fn, q: q }); put('li_bujo', bq); sendB(); }
+function sendB() {
+  if (bSending || !bq.length || !link) return;
+  bSending = true; var o = bq[0];
+  run(o.fn, o.q, function (r) {
+    bSending = false; bq.shift();
+    if (o.fn === 'line') {    // later taps on this line used its temporary name
+      bq.forEach(function (x) { if (x.q.id === o.q.id) x.q.id = r.id; });
+      if (B.d) ['lines', 'next', 'old', 'later'].forEach(function (k) { B.d[k].forEach(function (x) { if (x.id === o.q.id) { x.id = r.id; x.text = r.text; x.tags = r.tags; } }); });
+      if (B.act === o.q.id) B.act = r.id; if (B.edit === o.q.id) B.edit = r.id;
+    }
+    put('li_bujo', bq); B.err = ''; if (bq.length) sendB(); else if (tab === 'bujo') { if (!B.d || B.d.blank) openB(true); else if (!typingB()) drawB(); }
+  }, function (e) {
+    bSending = false; var m = clean(e);
+    if (noSignal(m)) { B.err = 'No signal. Your changes are kept on this phone and will save when you\'re back.'; if (tab === 'bujo' && !typingB()) drawB(); setTimeout(sendB, 15000); return; }
+    if (/let the script into BUJO|doesn't have|isn't connected/.test(m)) { B.err = m + ' What you wrote is still on this phone.'; if (tab === 'bujo') drawB(); return; }    // fixable, so nothing is thrown away
+    if (o.fn === 'line' && (o.tries = (o.tries || 0) + 1) < 4 || /too many|didn't take it \((5|429)/i.test(m)) { put('li_bujo', bq); B.err = m + ' It\'s still on this phone. Trying again.'; if (tab === 'bujo' && !typingB()) drawB(); setTimeout(sendB, 15000); return; }
+    if (o.fn === 'line') { B.text = o.q.text; bq = bq.filter(function (x) { return x.q.id !== o.q.id; }); } else bq.shift();
+    put('li_bujo', bq); say(m); if (tab === 'bujo') openB();
+  });
+}
+window.addEventListener('online', sendB);
+function addLine(text, type, d, top) {
+  text = text.trim(); if (!text) { say('Write something first.'); return false; }
+  if (text.length > 500) { say('That\'s long for one line. Use Journal for it.'); return false; }
+  var x = { id: 'b' + Date.now() + ('' + Math.random()).slice(2, 6), text: text, type: type, status: 'Raw', day: d, top: !!top, moved: 0, tags: [], made: Date.now() }, D = data();
+  if (d === D.day) D.lines.push(x); else if (d === plusDays(S.today, 1)) D.next.push(x); else D.later.push(x);
+  ship('line', { id: x.id, text: text, type: type, day: d, top: !!top }); return true;
+}
+function changeLine(x, q) {
+  var D = data(); q.id = x.id; if (q.status) x.status = q.status; if (q.text) x.text = q.text; if ('top' in q) x.top = q.top;
+  if (q.day && q.day !== x.day) {
+    ['lines', 'next', 'old', 'later'].forEach(function (k) { D[k] = D[k].filter(function (y) { return y !== x; }); }); x.day = q.day; x.moved++; x.top = !!q.top;
+    if (x.day === D.day) D.lines.push(x); else if (x.day === plusDays(S.today, 1)) D.next.push(x); else if (D.day === S.today) D.later.push(x);
+  }
+  if (q.status === 'Dropped') { D.old = D.old.filter(function (y) { return y !== x; }); D.later = D.later.filter(function (y) { return y !== x; }); if (x.type !== 'Task') D.lines = D.lines.filter(function (y) { return y !== x; }); }
+  B.act = B.edit = B.when = ''; ship('mark', q); drawB();
+}
+/** What the calendar already knows about a day, so you never write it twice. */
+function known(d) {
+  var out = [], now = Date.now(); if (d < S.today) return out;
+  S.appts.forEach(function (a) { if (a.day === d) out.push({ type: 'Appt', at: a.at, status: new Date(d + 'T' + a.end).getTime() < now ? 'Done' : 'Raw', text: (a.who ? a.who + ': ' : '') + a.title }); });
+  S.kids.forEach(function (k) { k.times.forEach(function (x) {
+    if (!/^(event|ball|switch)$/.test(x.type) || x.pick === 'skip' || x.pick === 'new' || x.pick === 'appt' || !(x.day === d || x.all && x.to && x.day <= d && x.to >= d)) return;
+    out.push({ type: 'Event', at: x.at || '', status: x.at && new Date(d + 'T' + (x.end || x.at)).getTime() < now ? 'Done' : 'Raw', text: x.text.indexOf(k.name) >= 0 ? x.text : k.name + ': ' + x.text });
+  }); });
+  if (S.paydays.indexOf(d) >= 0) out.push({ type: 'Event', at: '', status: 'Raw', text: 'Payday' });
+  S.bills.forEach(function (b) { if (b.due === d) out.push({ type: 'Event', at: '', status: 'Raw', text: 'Due: ' + b.name + (b.amount ? ' $' + b.amount : '') }); });
+  return out.sort(function (a, b) { return a.at < b.at ? -1 : a.at > b.at ? 1 : 0; });
+}
+function lineRow(box, x, fixed) {
+  var r = el('div', { class: 'ln' }), done = x.status === 'Done' || x.status === 'Dropped', main, task = MARKS[x.type] || x.type === 'Log';
+  if (B.edit && B.edit === x.id) {
+    var w = el('div', { class: 'write', style: 'padding:8px 0;align-items:center' }), i = el('input', { 'aria-label': 'Fix the wording', maxlength: 500 }); i.value = x.text;
+    var ok = el('button', { type: 'button', class: 'go' }, 'Save'); ok.onclick = function () { var t = i.value.trim(); if (!t) { say('Write something first.'); return; } i.blur(); changeLine(x, { text: t }); }; i.onkeydown = function (e) { if (e.key === 'Enter') ok.click(); };
+    w.appendChild(i); w.appendChild(ok); box.appendChild(w); return;
+  }
+  var word = x.status === 'Done' ? 'done' : x.status === 'Dropped' ? 'dropped' : x.status === 'Processing' ? 'in progress' : 'open', t = el('span', { class: done ? x.status === 'Dropped' ? 'off cut' : 'off' : '' }, (x.at ? t12at(S.today, x.at) + ', ' : '') + x.text);
+  if (fixed || !task) main = el('div', {});
+  else main = el('button', { type: 'button', 'aria-label': x.text + ', ' + word + '. Tap to change', on: function () { changeLine(x, { status: x.status === 'Raw' ? 'Processing' : x.status === 'Processing' ? 'Done' : 'Raw' }); } });
+  main.appendChild(el('span', { class: 'sy', 'aria-hidden': 'true' }, sym(x))); main.appendChild(t); r.appendChild(main);
+  if (x.tags && x.tags.length) t.appendChild(el('span', { class: 'soft' }, '  #' + x.tags.join(' #')));
+  if (x.type === 'Journal') t.appendChild(el('span', { class: 'soft' }, '  Journal')); if (x.type === 'Idea') t.appendChild(el('span', { class: 'soft' }, '  Idea'));
+  if (!fixed) r.appendChild(el('button', { type: 'button', class: 'dots3', 'aria-label': 'More for ' + x.text, 'aria-expanded': B.act === x.id, on: function () { B.act = B.act === x.id ? '' : x.id; B.when = ''; drawB(); } }, '\u22ef'));
+  box.appendChild(r);
+  if (fixed || B.act !== x.id) return;
+  var g = el('div', { class: 'acts', style: 'margin:0 0 10px 34px' }), D = data(), list = x.day === D.day ? D.lines : D.next;
+  function act(name, fn) { g.appendChild(el('button', { type: 'button', on: fn }, name)); }
+  if (x.type === 'Task' && !done) {
+    if (x.top) act('Not a Top 3', function () { changeLine(x, { top: false }); });
+    else if (list.filter(function (y) { return y.top; }).length < 3) act('Make it Top 3', function () { changeLine(x, { top: true }); });
+    if (x.day === S.today) act('Tomorrow', function () { changeLine(x, { day: plusDays(S.today, 1) }); });
+    act('Pick a day', function () { B.when = x.id; drawB(); });
+  }
+  if (x.type !== 'Journal') act('Fix wording', function () { B.edit = x.id; B.act = ''; drawB(); });
+  if (x.status === 'Dropped') act('Put back', function () { changeLine(x, { status: 'Raw' }); }); else act(x.type === 'Task' ? 'Drop' : 'Remove', function () { changeLine(x, { status: 'Dropped' }); });
+  box.appendChild(g); if (B.when === x.id) whenRow(box, x);
+}
+function whenRow(box, x) {
+  var l = el('label', { style: 'margin:0 0 12px' }, 'Which day?'), i = el('input', { type: 'date', min: plusDays(S.today, 1) }); i.onchange = function () { if (i.value > S.today) { i.blur(); changeLine(x, { day: i.value }); say('Moved to ' + dayName(x.day) + '.'); } }; l.appendChild(i); box.appendChild(l);
+}
+function topCard(top, title, list, d, key, hint) {
+  var c = el('section', {}), mine = list.filter(function (x) { return x.top && x.status !== 'Dropped'; }); c.appendChild(el('h2', { style: 'margin-bottom:4px' }, title));
+  mine.forEach(function (x) { lineRow(c, x); });
+  if (mine.length < 3) {
+    var w = el('div', { class: 'write', style: 'margin-top:8px' }), i = el('input', { placeholder: hint, 'aria-label': 'Add to ' + title, maxlength: 500 }); i.value = B[key]; i.oninput = function () { B[key] = i.value; };
+    function add() { if (addLine(i.value, 'Task', d, true)) { B[key] = ''; i.blur(); drawB(); } }
+    i.onkeydown = function (e) { if (e.key === 'Enter') add(); }; w.appendChild(i); w.appendChild(el('button', { type: 'button', on: add }, 'Add')); c.appendChild(w);
+  }
+  top.appendChild(c);
+}
+function checkCard(top, D) {
+  var c = el('section', {}), k = D.check, on = B.check; top.appendChild(c);
+  if (!on && (k || new Date().getHours() >= 12)) {
+    var r = el('div', { class: 'top', style: 'margin:0' }), bits = []; if (k) { [['mood', 'Mood'], ['energy', 'Energy'], ['ns', 'Nervous system']].forEach(function (x) { if (k[x[0]]) bits.push(x[1] + ' ' + k[x[0]]); }); }
+    var i = el('div', {}, k ? bits.join(', ') || 'Checked in' : 'No check-in yet today'); if (k && /^Check-in: /.test(k.text)) i.appendChild(el('div', { class: 'soft' }, k.text.slice(10))); r.appendChild(i);
+    r.appendChild(el('button', { type: 'button', on: function () { B.check = k ? { mood: k.mood, energy: k.energy, ns: k.ns, intention: k.text.replace(/^Check-in:? ?/, '') } : {}; drawB(); } }, k ? 'Change' : 'Check in')); c.appendChild(r); return;
+  }
+  on = B.check = on || {}; c.appendChild(el('h2', { style: 'margin-bottom:4px' }, 'Morning check-in')); c.appendChild(el('p', { class: 'hint', style: 'margin:0 0 10px' }, '1 is rough, 5 is great.'));
+  [['mood', 'Mood'], ['energy', 'Energy'], ['ns', 'Nervous system']].forEach(function (x) {
+    var r = el('div', { class: 'rate', role: 'group', 'aria-label': x[1] }); r.appendChild(el('span', {}, x[1]));
+    [1, 2, 3, 4, 5].forEach(function (n) { r.appendChild(el('button', { type: 'button', 'aria-pressed': on[x[0]] === n, 'aria-label': x[1] + ' ' + n, on: function () { on[x[0]] = on[x[0]] === n ? null : n; drawB(); } }, n)); }); c.appendChild(r);
+  });
+  var l = el('label', {}, 'One intention for today (optional)'), i2 = el('input', { maxlength: 300 }); i2.value = on.intention || ''; i2.oninput = function () { on.intention = i2.value; }; l.appendChild(i2); c.appendChild(l);
+  c.appendChild(el('button', { type: 'button', class: 'go wide', style: 'margin-top:12px', on: function () {
+    var why = (on.intention || '').trim(); if (!on.mood && !on.energy && !on.ns && !why) { say('Tap at least one number first.'); return; }
+    D.check = { mood: on.mood, energy: on.energy, ns: on.ns, text: 'Check-in' + (why ? ': ' + why : '') }; B.check = null; ship('checkin', { day: D.day, mood: on.mood, energy: on.energy, ns: on.ns, intention: why }); drawB();
+  } }, 'Save check-in'));
+}
+function drawB() {
+  if (tab !== 'bujo' || !S) return;
+  var top = $('tab-bujo'), d = bDay(), now = d === S.today, D = B.d && B.d.day === d ? B.d : null; top.textContent = '';
+  var nav = el('div', { class: 'weeks' }), mid = el('div', { 'aria-live': 'polite' }, now ? 'Today' : nearDay(d));
+  function move(n) { return function () { B.day = plusDays(d, n); if (B.day === S.today) B.day = ''; B.act = B.edit = B.when = ''; openB(); }; }
+  nav.appendChild(el('button', { type: 'button', 'aria-label': 'Day before', on: move(-1) }, '\u2039')); if (!now) mid.appendChild(el('button', { type: 'button', class: 'link', on: function () { B.day = ''; openB(); } }, 'Back to today')); nav.appendChild(mid);
+  nav.appendChild(el('button', { type: 'button', 'aria-label': 'Day after', on: move(1) }, '\u203a')); top.appendChild(nav);
+  if (B.err) top.appendChild(el('p', { class: 'note' }, B.err));
+  if (!D && !B.err) { var w0 = el('section', {}); w0.appendChild(el('p', { class: 'soft' }, 'Opening your page.')); top.appendChild(w0); return; }
+  D = D || data(); var hour = new Date().getHours(), night = now && (hour >= 17 || B.night), plan = plusDays(S.today, 1);
+  if (now && (hour < 12 || !night || D.check || B.check)) checkCard(top, D);
+  if (night) topCard(top, "Tomorrow's Top 3", D.next, plan, 'next', 'What matters most tomorrow?');
+  topCard(top, now ? 'Top 3' : 'Top 3 for ' + dayName(d), D.lines, d, 'top', now ? 'One can be life admin' : 'Add one');
+  var c = el('section', {}), k = known(d), mine = D.lines.filter(function (x) { return !x.top || x.status === 'Dropped'; }); c.appendChild(el('h2', { style: 'margin-bottom:4px' }, now ? 'Today' : dayName(d)));
+  k.forEach(function (x) { lineRow(c, x, true); }); mine.forEach(function (x) { lineRow(c, x); }); if (!k.length && !mine.length) c.appendChild(el('p', { class: 'soft' }, 'Nothing yet.'));
+  var w = el('div', { class: 'write', style: 'margin-top:12px' }), i = el('input', { id: 'bText', placeholder: 'Write a line', 'aria-label': 'Write a line', maxlength: 500 }); i.value = B.text; i.oninput = function () { B.text = i.value; };
+  function add() { if (addLine(i.value, B.kind, d)) { B.text = ''; drawB(); $('bText').focus(); } }
+  i.onkeydown = function (e) { if (e.key === 'Enter') add(); }; w.appendChild(i); w.appendChild(el('button', { type: 'button', class: 'go', on: add }, 'Add')); c.appendChild(w);
+  var g = el('div', { class: 'four', role: 'group', 'aria-label': 'What kind of line' }); [['Task', '\u2610'], ['Event', '\u25cb'], ['Note', '\u2022'], ['Idea', '\u2022']].forEach(function (x) { g.appendChild(el('button', { type: 'button', 'aria-pressed': B.kind === x[0], on: function () { B.kind = x[0]; drawB(); $('bText').focus(); } }, x[1] + ' ' + x[0])); }); c.appendChild(g);
+  c.appendChild(el('button', { type: 'button', class: 'link', on: function () { A = { who: N.who[0], virtual: false, ride: false, mins: 60, day: d < S.today ? S.today : d, title: B.text }; B.text = ''; go('appts'); apptForm(); } }, '\u25b3 It\'s an appointment')); top.appendChild(c);
+  if (now && D.old.length) {
+    var o = el('section', {}); o.appendChild(el('h2', { style: 'margin-bottom:4px' }, 'Still open from before')); o.appendChild(el('p', { class: 'hint', style: 'margin:0 0 6px' }, 'Still worth doing? Dropping one is fine.'));
+    (B.allOld ? D.old : D.old.slice(0, 5)).forEach(function (x) {
+      var r = el('div', { class: 'row' }), b = el('div', {}); b.appendChild(el('div', {}, sym(x) + ' ' + x.text)); b.appendChild(el('div', { class: 'soft' }, 'From ' + dayName(x.day) + (x.moved > 2 ? ', moved ' + x.moved + ' times' : '')));
+      var a = el('div', { class: 'acts' }); [['Keep', function () { changeLine(x, { day: S.today }); }], ['Schedule', function () { B.when = B.when === x.id ? '' : x.id; drawB(); }], ['Done', function () { D.old = D.old.filter(function (y) { return y !== x; }); changeLine(x, { status: 'Done' }); }], ['Drop', function () { changeLine(x, { status: 'Dropped' }); }]].forEach(function (y) { a.appendChild(el('button', { type: 'button', 'aria-label': y[0] + ': ' + x.text, on: y[1] }, y[0])); });
+      b.appendChild(a); if (B.when === x.id) whenRow(b, x); r.appendChild(b); o.appendChild(r);
+    });
+    if (D.old.length > 5) o.appendChild(el('button', { type: 'button', class: 'link', on: function () { B.allOld = !B.allOld; drawB(); } }, B.allOld ? 'Show less' : 'Show all ' + D.old.length)); top.appendChild(o);
+  }
+  if (now && !night) top.appendChild(el('button', { type: 'button', class: 'link', on: function () { B.night = true; drawB(); } }, "Plan tomorrow's Top 3"));
+  var rest = D.next.filter(function (x) { return !night || !x.top; }).concat(D.later);
+  if (now && rest.length) { var dt = el('details', { class: 'later' }); dt.open = !!B.showLater; dt.ontoggle = function () { B.showLater = dt.open; }; dt.appendChild(el('summary', {}, 'Coming up (' + rest.length + ')')); var ds = el('section', { style: 'margin-top:0' }); dt.appendChild(ds); rest.forEach(function (x) { ds.appendChild(el('p', { class: 'hint', style: 'margin:6px 0 0' }, nearDay(x.day))); lineRow(ds, x); }); top.appendChild(dt); }
+}
+
+// ---- providers: list, then one provider, then one account. Nothing here is kept on the phone.
+var P = { list: null, find: '', p: null, a: null, h: null, kind: '', shown: false, err: '' }, asking = 0;
+function loadP() {
+  P.err = ''; drawP();
+  run('providers', {}, function (r) { P.list = r.list; drawP(); }, function (e) { P.err = /doesn't have/.test(clean(e)) ? 'The script needs its update first. Paste the newest code, then deploy a new version.' : clean(e); drawP(); });
+}
+/** Opening one adds a step, so the phone's back button goes up a level instead of closing the app. */
+function goP(p, a) { history.pushState({ p: p.id, a: a ? a.id : '' }, ''); openP(p, a); }
+function openP(p, a) { P.p = p; P.a = a; P.h = null; P.kind = ''; P.shown = false; drawP(); window.scrollTo(0, 0); if (p) loadH(0); }
+window.addEventListener('popstate', function (e) {
+  if (tab !== 'prov' || !P.list) return;
+  var s = e.state || {}, p = P.list.filter(function (x) { return x.id === s.p; })[0] || null;
+  openP(p, p && p.accounts.filter(function (x) { return x.id === s.a; })[0] || null);
+});
+function loadH(start) {
+  var mine = ++asking; P.err = ''; P.busy = true; drawP();
+  run('history', { id: P.p.id, account: P.a ? P.a.id : '', start: start }, function (r) {
+    if (mine !== asking) return;
+    var h = P.h || { items: [], untied: 0, more: false }, saved = {};
+    h.items = h.items.concat(r.items); h.items.forEach(function (x) { if (x.log && x.mail) saved[x.mail] = 1; });
+    h.items = h.items.filter(function (x) { return x.log || !saved[x.mail]; }).sort(function (a, b) { return b.at - a.at; });
+    if (!start) { h.untied = r.untied; h.more = r.more; }
+    h.next = r.next; P.h = h; P.busy = false; drawP();
+  }, function (e) { if (mine !== asking) return; P.busy = false; P.err = clean(e); drawP(); });
+}
+function out(text, url) { return el('a', { href: url, target: '_blank', rel: 'noopener noreferrer' }, text); }
+function fact(dl, name, text, url) { if (!text) return null; dl.appendChild(el('dt', {}, name)); var d = el('dd', {}, url ? undefined : text); if (url) d.appendChild(out(text, url)); dl.appendChild(d); return d; }
+function web(t) { return /^https?:\/\//i.test(t) ? t : /^[\w-]+(\.[\w-]+)+/.test(t) ? 'https://' + t : ''; }
+function drawP() {
+  var top = $('tab-prov'), typing = document.activeElement && document.activeElement.id === 'pFind', p = P.p, a = P.a; if (tab !== 'prov') return;
+  if (typing && !p && $('pList')) { fillP(); return; }
+  top.textContent = '';
+  if (!p) {
+    var s = el('section', {}); s.appendChild(el('h2', {}, 'Providers')); top.appendChild(s);
+    if (P.err) { s.appendChild(el('p', { class: 'warn' }, P.err)); s.appendChild(el('button', { type: 'button', class: 'wide', style: 'margin-top:10px', on: loadP }, 'Try again')); return; }
+    if (!P.list) { s.appendChild(el('p', { class: 'soft' }, 'Getting them from Notion.')); return; }
+    var f = el('input', { id: 'pFind', type: 'search', placeholder: 'Find a provider or account', 'aria-label': 'Find a provider or account', autocomplete: 'off' }); f.value = P.find; f.oninput = function () { P.find = f.value; fillP(); }; s.appendChild(f);
+    s.appendChild(el('div', { id: 'pList', class: 'list', style: 'margin-top:8px' })); fillP(); return;
+  }
+  top.appendChild(el('button', { type: 'button', class: 'link', style: 'margin-top:6px', on: function () { history.back(); } }, a ? 'Back to ' + p.name : 'All providers'));
+  var c = el('section', { style: 'margin-top:4px' }), dl = el('dl', { class: 'facts' }); top.appendChild(c); c.appendChild(el('h2', { style: 'margin-bottom:0;overflow-wrap:anywhere' }, a ? a.name : p.name));
+  if (a) c.appendChild(el('p', { class: 'soft' }, p.name));
+  c.appendChild(dl);
+  if (a) numberRow(dl, a);
+  fact(dl, 'Status', a ? a.status : p.status);
+  if (a) { fact(dl, 'Name on it', a.on); fact(dl, 'Address they have', a.address); fact(dl, 'Email they have', a.email); fact(dl, 'Phone they have', a.phone); }
+  if (!a && p.accounts.length === 1) numberRow(dl, p.accounts[0]);
+  fact(dl, 'Call them', p.phone, p.phone && 'tel:' + p.phone.replace(/[^\d+]/g, ''));
+  if (!a) { fact(dl, 'Email them', p.email, p.email && 'mailto:' + p.email); fact(dl, 'Website', p.site, web(p.site)); fact(dl, 'Address', p.address); }
+  if (!dl.firstChild) c.appendChild(el('p', { class: 'soft' }, 'No details saved in Notion yet.'));
+  var link = web((a || p).link); if (link) { var lp = el('p', { style: 'margin-top:12px' }); lp.appendChild(out('Open in Notion', link)); c.appendChild(lp); }
+  if (!a && p.accounts.length) {
+    var ac = el('section', {}), al = el('div', { class: 'list' }); ac.appendChild(el('h2', { style: 'margin-bottom:4px' }, 'Accounts')); ac.appendChild(al); top.appendChild(ac);
+    p.accounts.forEach(function (x) { var b = el('button', { type: 'button', on: function () { goP(p, x); } }, x.name); if (x.status) b.appendChild(el('span', {}, x.status)); al.appendChild(b); });
+  }
+  var hs = el('section', {}); hs.appendChild(el('h2', {}, 'History')); top.appendChild(hs); drawH(hs, p, a);
+}
+function numberRow(dl, a) {
+  if (!a.number) return;
+  var d = fact(dl, 'Account number', P.shown ? a.number : 'Hidden'); d.appendChild(el('button', { type: 'button', on: function () { P.shown = !P.shown; drawP(); } }, P.shown ? 'Hide' : 'Show'));
+}
+function fillP() {
+  var box = $('pList'), f = P.find.trim().toLowerCase(), n = 0; if (!box || !P.list) return; box.textContent = '';
+  P.list.forEach(function (p) {
+    var hit = f && p.name.toLowerCase().indexOf(f) < 0 ? p.accounts.filter(function (x) { return x.name.toLowerCase().indexOf(f) >= 0; }) : null;
+    if (hit && !hit.length) return;
+    n++; var b = el('button', { type: 'button', on: function () { goP(p, null); } }, p.name);
+    var t = hit ? hit[0].name : p.status && p.status !== 'Active' ? p.status : p.accounts.length > 1 ? p.accounts.length + ' accounts' : ''; if (t) b.appendChild(el('span', {}, t));
+    box.appendChild(b);
+  });
+  if (!n) box.appendChild(el('p', { class: 'soft', style: 'padding:10px 0' }, 'Nothing matches.'));
+}
+function drawH(box, p, a) {
+  var h = P.h;
+  if (P.err) { box.appendChild(el('p', { class: 'warn' }, P.err)); box.appendChild(el('button', { type: 'button', class: 'wide', style: 'margin-top:10px', on: function () { loadH(h && h.next || 0); } }, 'Try again')); if (!h) return; }
+  if (!h) { if (P.busy) box.appendChild(el('p', { class: 'soft' }, 'Looking through your log and email.')); return; }
+  options(box, [['All', ''], ['Log', 'log'], ['Email', 'mail']].map(function (x) { return [x[0], function () { P.kind = x[1]; drawP(); }, P.kind === x[1]]; }), 'three gap');
+  var list = h.items.filter(function (x) { return !P.kind || (P.kind === 'log') === !!x.log; });
+  list.forEach(function (x) {
+    var r = el('div', { class: 'row' }), i = el('div', {}), at = x.day || x.at, bits = [!at ? 'No date' : new Date(x.day ? x.day + 'T12:00' : x.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }), x.type];
+    if (x.log && x.at && !x.day) bits[0] += ', ' + clock(x.at);
+    if (x.dir) bits.push(x.dir); if (x.count > 1) bits.push(x.count + ' messages'); if (x.account && !a) bits.push(x.account);
+    i.appendChild(el('div', { class: 'soft' }, bits.join(', '))); i.appendChild(el('div', { style: 'font-weight:650' }, x.title));
+    if (x.who) i.appendChild(el('div', {}, 'Spoke with ' + x.who)); if (x.said) i.appendChild(el('div', { class: 'said' }, x.said));
+    if (x.promised) i.appendChild(el('div', {}, 'Promised: ' + x.promised)); if (x.ref) i.appendChild(el('div', {}, 'Ref: ' + x.ref));
+    var g = el('div', { style: 'display:flex;gap:18px;margin-top:4px' }); if (x.mail) g.appendChild(out('Open email', x.mail)); if (x.log && web(x.link)) g.appendChild(out('Open in Notion', x.link)); i.appendChild(g);
+    if (!x.account && p.accounts.length > 1) {    // couldn't tell, so you can say
+      if (P.which !== x) g.appendChild(el('button', { type: 'button', class: 'link', style: 'padding:0;min-height:0', on: function () { P.which = x; drawP(); } }, 'Which account?'));
+      else {
+        var ch = el('div', { class: 'acts' }); p.accounts.forEach(function (y) { var b = el('button', { type: 'button' }, y.name); b.onclick = function () { call('assign', { id: p.id, account: y.id, thread: x.log ? '' : x.id, row: x.log ? x.id : '' }, b, function () { x.account = y.name; P.which = null; say('Saved to ' + y.name + '.'); drawP(); }); }; ch.appendChild(b); });
+        ch.appendChild(el('button', { type: 'button', class: 'link', on: function () { P.which = null; drawP(); } }, 'Never mind')); i.appendChild(ch);
+      }
+    }
+    r.appendChild(i); box.appendChild(r);
+  });
+  if (!list.length) box.appendChild(el('p', { class: 'soft' }, h.next ? 'None in this batch. Older email might have some.' : 'Nothing here yet.'));
+  if (h.more) box.appendChild(el('p', { class: 'hint' }, 'Showing the newest 100 log entries. The rest are in Notion.'));
+  if (a && h.untied) box.appendChild(el('p', { class: 'hint' }, h.untied + (h.untied === 1 ? ' log entry for ' : ' log entries for ') + p.name + (h.untied === 1 ? ' isn\'t' : ' aren\'t') + ' tied to an account. Sort ' + (h.untied === 1 ? 'it' : 'them') + ' under ' + p.name + '.'));
+  if (!p.mail) box.appendChild(el('p', { class: 'hint' }, 'No email can show until this provider has an Email Domain. Put its label on one of its emails in Gmail and the script fills that in.'));
+  if (P.busy) box.appendChild(el('p', { class: 'soft', style: 'margin-top:10px' }, 'Getting older email.'));
+  else if (h.next && P.kind !== 'log') box.appendChild(el('button', { type: 'button', class: 'wide', style: 'margin-top:12px', on: function () { loadH(h.next); } }, 'Show older email'));
+}
 
 // ---- appointments
 var A = null, allAppts = false;
@@ -683,7 +988,7 @@ queue.forEach(function (q) { if (!trip || trip.id !== q.id) trip = { id: q.id, k
 function refresh() {
   run('state', {}, show, function (e) { if (!S) { $('today').textContent = 'Couldn\'t load'; $('sub').textContent = clean(e) + '. Reload to try again.'; } });
 }
-function start() { $('connect').hidden = true; $('app').hidden = false; names(get('li_names')); drawTrip(); send(); refresh(); }
+function start() { sendB(); $('connect').hidden = true; $('app').hidden = false; names(get('li_names')); drawTrip(); send(); refresh(); }
 function disconnected() { $('app').hidden = $('tabs').hidden = true; $('connect').hidden = false; $('cMsg').hidden = false; $('cMsg').textContent = 'That key isn\'t right, or it was replaced. Enter the current one.'; $('cUrl').value = link ? link.url : ''; put('li_link', null); }
 $('cSave').onclick = function () {
   var b = this, u = $('cUrl').value.trim(), k = $('cKey').value.trim(), m = $('cMsg');
@@ -700,9 +1005,9 @@ $('cSave').onclick = function () {
 $('forget').onclick = function () {
   var b = this;
   if (J.text.trim()) { say('You have a journal entry that isn\'t saved yet. Save it or clear it first.'); return; }
-  if (queue.length) { say('Still sending your last tap. Try again in a moment.'); return; }
+  if (queue.length || bq.length) { say('Still sending your last tap. Try again in a moment.'); return; }
   if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Tap again to disconnect'; setTimeout(function () { b.dataset.sure = ''; b.textContent = 'Disconnect this phone'; }, 4000); return; }
-  put('li_link', null); put('li_names', null); location.reload();
+  put('li_link', null); put('li_names', null); put('li_last', null); location.reload();
 };
 var installer = null;
 window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); installer = e; $('install').hidden = false; });
