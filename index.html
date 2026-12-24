@@ -125,6 +125,7 @@ label input,label select{margin-top:4px;color:var(--ink);font-size:17px}
 .when{display:grid;grid-template-columns:84px 1fr auto;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
 .past{opacity:.5}
 .when b{white-space:nowrap}
+.hist .link{text-align:left}
 .dayc{margin-top:12px}
 .dayh{display:flex;flex-wrap:wrap;gap:2px 12px;align-items:baseline;justify-content:space-between}
 .dayh h2{margin:0}
@@ -137,8 +138,8 @@ label input,label select{margin-top:4px;color:var(--ink);font-size:17px}
 [hidden]{display:none!important}
   .dots .pt { width:8px; height:8px; border:0; background:var(--go); margin-top:3px; }
   .hist { border-top:1px solid var(--line); }
-  .hist summary { display:grid; grid-template-columns:62px minmax(0,1fr) auto; gap:8px; align-items:center; min-height:44px; cursor:pointer; list-style:none; }
-  .hist summary::-webkit-details-marker { display:none; }
+  .hist>summary { display:grid; grid-template-columns:62px minmax(0,1fr) auto; gap:8px; align-items:center; min-height:44px; cursor:pointer; list-style:none; }
+  .hist>summary::-webkit-details-marker { display:none; }
   .hist .ttl { font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .hist[open] .ttl { visibility:hidden; }
   .hist .body { padding:0 0 12px; overflow-wrap:anywhere; }
@@ -232,7 +233,7 @@ label input,label select{margin-top:4px;color:var(--ink);font-size:17px}
 
 <script>
 var $ = function (id) { return document.getElementById(id); };
-var PAGE = '5.0', NEEDS = '4.1';    // this page, and the oldest script it works with
+var PAGE = '5.2', NEEDS = '4.3';    // this page, and the oldest script it works with
 var S = null, N = null, trip = null, form = { kind: '', place: '', other: false }, day = '', side = '', tab = 'home', kid = 0, week = { home: 0, work: 0 }, both = false, WEEKS = 26, more = false, ask = '', sure = '', many = '', busy = false, times = false, noting = false, queue = load(), sending = false, toastT, link = get('li_link');
 
 function get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
@@ -431,7 +432,10 @@ function drawAll() {
     list = list.filter(function (y) { return !(y.x.day === o.day && (y.x.at || '') === (o.at || '') && y.x.text.toLowerCase().indexOf(o.name.toLowerCase()) >= 0); });    // the kids' copies of the same outing
     list.push({ x: { day: o.day, to: o.to && o.to > o.day ? o.to : '', at: o.at || '', end: o.end || '', all: !o.at, text: (o.off ? 'Canceled: ' : '') + o.name, where: o.where || '' }, who: me ? [] : kids, plus: me ? kids : [], own: true });
   });
+  function drop(names, day, at, text) { list = list.filter(function (y) { return y.own || y.x.day !== day || (y.x.at || '') !== at || text.toLowerCase().indexOf(y.x.text.toLowerCase()) < 0 || y.who.some(function (n) { return names.indexOf(n) < 0; }); }); }    // the kids' copies of a family event
+  (S.cal || []).forEach(function (x) { if (!x.own || (x.to || x.day) < S.today || far2(x.day) || theirs.length && going.some(function (o) { return x.text.indexOf(o.name) >= 0 && o.day === x.day; })) return; drop(N.who, x.day, '', x.text); list.push({ x: { day: x.day, to: x.to || '', all: true, text: x.text }, who: [], own: true }); });
   (S.appts || []).forEach(function (a) {
+    if ((a.fam || []).length) drop(a.fam, a.day, a.at, a.title);
     if (theirs.indexOf(a.id) >= 0 || list.some(function (y) { return !y.own && y.who.indexOf(a.who) >= 0 && y.x.day === a.day && y.x.at === a.at; }) || far2(a.day)) return;
     var ride = '', bad = '', ok = (a.shuttle || []).filter(function (l) { return l.st === 'yes' && l.by !== N.test; }), wait = (a.shuttle || []).length - ok.length;
     if (ok.length) ride = ok.map(function (l) { return l.by + (l.leg === 'to' ? ' picks you up at ' : ' brings you home at ') + t12at(a.day, l.at); }).join(', ') + ' \u2713';
@@ -990,7 +994,7 @@ function outSend(o, to, b, extra) { var q = extra || {}; q.id = o.id; q.to = to;
 function drawO() {
   var top = $('tab-do'); if (tab !== 'do' || !S) return; top.textContent = '';
   var soon = plusDays(S.today, 14), list = S.outings || [], all = list.filter(function (o) { return o.st !== 'skip'; }), skipped = list.filter(function (o) { return o.st === 'skip'; });
-  var waits = all.filter(function (o) { return o.st === 'asked' && !o.off; }).sort(function (a, b) { return (a.hear || '9') < (b.hear || '9') ? -1 : 1; }), plan = all.filter(function (o) { return o.st && o.st !== 'asked' || o.off; }), ideas = all.filter(function (o) { return !o.st && !o.off; }), work = ideas.filter(function (o) { return o.work; }), can = ideas.filter(function (o) { return !o.work; });
+  var waits = all.filter(function (o) { return o.st === 'asked' && !o.off; }).sort(function (a, b) { return (a.hear || '9') < (b.hear || '9') ? -1 : 1; }), plan = all.filter(function (o) { return o.st && o.st !== 'asked' || o.off; }), shutD = all.filter(function (o) { return !o.st && !o.off && (o.gone || o.due && o.due < S.today); }), ideas = all.filter(function (o) { return !o.st && !o.off && shutD.indexOf(o) < 0; }), work = ideas.filter(function (o) { return o.work; }), can = ideas.filter(function (o) { return !o.work; });
   if (WA) { waitForm(top); return; }
   if (waits.length) { var q = el('section', { id: 'waits' }); q.appendChild(el('h2', { style: 'margin-bottom:4px' }, 'Waiting on')); q.appendChild(el('p', { class: 'hint', style: 'margin:0 0 10px' }, 'You asked. Not on any calendar until you get it.')); waits.forEach(function (o) { outRow(q, o); }); top.appendChild(q); }
   if (plan.length) { var p = el('section', {}); p.appendChild(el('h2', { style: 'margin-bottom:4px' }, 'Booked')); plan.forEach(function (o) { outRow(p, o); }); top.appendChild(p); }
@@ -1002,7 +1006,7 @@ function drawO() {
   near.forEach(function (o) { outRow(c, o); });
   if (O.all || can.length > near.length) c.appendChild(el('button', { type: 'button', class: 'link', on: function () { O.all = !O.all; drawO(); } }, O.all ? 'Just the next two weeks' : 'Show all ' + can.length));
   function fold(name, title, l) { if (!l.length) return; var s = el('details', { class: 'later', style: 'margin-top:4px' }); s.open = !!O[name]; s.ontoggle = function () { O[name] = s.open; }; s.appendChild(el('summary', {}, title + ' (' + l.length + ')')); l.forEach(function (o) { outRow(s, o); }); c.appendChild(s); }
-  fold('atWork', 'During your work day', work); fold('skips', 'Skipped', skipped);
+  fold('atWork', 'During your work day', work); fold('shut', 'Full or past the sign-up date', shutD); fold('skips', 'Skipped', skipped);
   top.appendChild(el('button', { type: 'button', class: 'wide', style: 'margin-top:14px;background:var(--card)', on: function () { startWait({}); } }, 'Add your own, like a class or meeting'));
 }
 // ---- something you asked for yourself
@@ -1038,7 +1042,7 @@ function waitCard(top) {
   due.forEach(function (o) { var r = el('div', { class: 'row' }), i = el('div', {}); i.appendChild(el('div', { style: 'font-weight:650' }, o.name)); i.appendChild(el('div', { class: o.hear < S.today ? 'warn' : '' }, o.hear < S.today ? 'You should have heard by ' + dayName(o.hear) + '.' : 'You should hear back today.')); r.appendChild(i); r.appendChild(el('button', { type: 'button', 'aria-label': 'Open: ' + o.name, on: function () { go('do'); } }, 'Open')); c.appendChild(r); });
 }
 function outRow(box, o) {
-  var r = el('div', { class: 'row' }), i = el('div', {}), g = el('div', { class: 'acts' }), kids = o.at && o.at < '16:00' && !o.st ? [] : kidsOn(o.day), late = o.due && o.due < S.today; r.appendChild(i); box.appendChild(r);
+  var r = el('div', { class: 'row' }), i = el('div', {}), g = el('div', { class: 'acts' }), kids = o.at && o.at < '16:00' && !o.st ? [] : kidsOn(o.day), late = o.due && o.due < S.today; r.dataset.out = o.id; r.appendChild(i); box.appendChild(r);
   i.appendChild(el('div', { style: 'font-weight:650' }, '\u2733 ' + (o.off ? 'Canceled: ' : '') + o.name));
   i.appendChild(el('div', {}, o.nodate ? 'No date yet' : nearDay(o.day) + (o.to ? ' to ' + dayName(o.to) : '') + (o.at ? ', ' + t12at(o.day, o.at) + (o.guess ? '' : ' to ' + t12at(o.day, o.end)) : o.cm && !o.to ? ', no time given' : '')));
   if (o.where) i.appendChild(el('div', { class: 'soft' }, o.where));
@@ -1061,6 +1065,7 @@ function outRow(box, o) {
     if (o.st === 'asked') b('I haven\'t asked yet', function (x) { outSend(o, 'back', x); });
   }
   if (o.about && !(O.id === o.id)) b(O.more === o.id ? 'Hide details' : 'Details', function () { O.more = O.more === o.id ? '' : o.id; drawO(); });
+  if ((o.mails || []).length) { var ml = el('div', { style: 'display:flex;flex-wrap:wrap;gap:4px 18px;margin-top:6px' }), n = o.mails.length; ml.appendChild(out(n > 1 ? 'Latest email' : 'Open the email', o.box + o.mails[n - 1])); if (n > 1) ml.appendChild(out('First email', o.box + o.mails[0])); i.appendChild(ml); }
   i.appendChild(g);
   if (O.more === o.id && O.id !== o.id) i.appendChild(el('p', { class: 'said soft', style: 'margin-top:10px' }, o.about));
   if (O.id === o.id && !o.off) book(i, o);
@@ -1265,6 +1270,39 @@ function clearRow(box, p, a) {
   }
   box.appendChild(d);
 }
+/** What this email turned into in Things to do. The app's copy wins, so it's right the moment you tap something. */
+function outsOf(x) {
+  var out = (S.outings || []).filter(function (o) { return (o.mails || []).indexOf(x.id) >= 0; }).map(function (o) { return { id: o.id, name: o.name, day: o.nodate ? '' : o.day, st: o.off ? 'off' : o.st, asked: o.asked, on: o.on, due: o.due, to: o.to || '', gone: o.gone, live: true }; });
+  (x.outs || []).forEach(function (y) { if (out.some(function (o) { return o.id === y.id; }) || (x.not || []).indexOf(y.id) >= 0) return; var o = (S.outings || []).filter(function (z) { return z.id === y.id; })[0]; out.push(o ? { id: o.id, name: o.name, day: o.nodate ? '' : o.day, st: o.off ? 'off' : o.st, asked: o.asked, on: o.on, due: o.due, to: o.to || '', gone: o.gone, live: true } : y); });
+  return out.sort(function (a, b) { return (a.day || '9') < (b.day || '9') ? -1 : 1; });
+}
+function seeOut(id, open) { var o = (S.outings || []).filter(function (z) { return z.id === id; })[0]; if (!o) return; O.all = true; if (o.st === 'skip') O.skips = true; if (o.work && !o.st) O.atWork = true; WA = null; if (open) { O.id = id; O.watch = true; O.who = o.want.length ? o.want.slice() : [N.who[0]]; O.hear = o.hear || ''; O.day = O.at = O.end = ''; } go('do'); var r = document.querySelector('[data-out="' + id + '"]'); if (r) r.scrollIntoView({ block: 'start' }); }
+function tied(box, acts, x) {
+  var l = outsOf(x), did = l.filter(function (o) { return o.st && o.st !== 'off'; }), rest = l.filter(function (o) { return !o.st && o.live && !shut(o); }), closed = l.filter(function (o) { return o.st === 'off' || !o.st && shut(o); });
+  function shut(o) { return o.day && (o.to || o.day) < S.today ? 'Already happened' : o.gone ? 'Full' : o.due && o.due < S.today ? 'Sign-up closed ' + dayName(o.due) : ''; }
+  function b(name, label, fn, cls) { var y = el('button', { type: 'button', 'aria-label': label, class: cls || '' }, name); y.onclick = function () { fn(y); }; return y; }
+  function when(o) { return o.day ? ', ' + dayName(o.day) : ''; }
+  did.forEach(function (o) {
+    var past = o.day && o.day < S.today, r = el('div', { style: 'margin-top:8px' });
+    r.appendChild(el('div', { style: 'font-weight:650' }, (o.st === 'going' ? '\u2713 ' + (past ? 'You signed up: ' : 'You\'re in: ') : o.st === 'asked' ? '\u2713 ' + (past ? 'You asked for: ' : 'Waiting to hear: ') : 'You skipped: ') + o.name + when(o)));
+    var bits = []; if (o.st === 'going' && o.on && o.on.length) bits.push('For ' + names3(o.on)); if (o.st === 'asked' && o.asked) bits.push('You asked ' + (o.asked === S.today ? 'today' : dayName(o.asked))); if (bits.length) r.appendChild(el('div', { class: 'soft' }, bits.join('. ')));
+    var g = el('div', { style: 'display:flex;gap:18px' }); if (o.live) g.appendChild(b('See it in Things to do', 'See it: ' + o.name, function () { seeOut(o.id); }, 'link'));
+    if (o.live && l.length < 4) g.appendChild(b('Wrong one', 'Not about ' + o.name, function (y) { call('tie', { mail: x.id, out: o.id, off: 1 }, y, function (s) { x.not = (x.not || []).concat(o.id); show(s); say(s.said); drawP(); }); }, 'link')); if (g.childNodes.length) r.appendChild(g); box.appendChild(r);
+  });
+  if (closed.length > 2) { var cl = el('details', { class: 'later', style: 'margin-top:4px' }); cl.appendChild(el('summary', {}, closed.length + ' you can\'t sign up for anymore')); closed.forEach(function (o) { cl.appendChild(why(o)); }); box.appendChild(cl); } else closed.forEach(function (o) { box.appendChild(why(o)); });
+  function why(o) { return el('div', { class: 'soft', style: 'margin-top:6px' }, (o.st === 'off' ? 'Canceled' : shut(o)) + ': ' + o.name + when(o)); }
+  if (rest.length === 1) { box.appendChild(el('div', { style: 'margin-top:8px' }, 'On your list, not signed up yet: ' + rest[0].name + when(rest[0]))); }
+  else if (rest.length) { var d = el('details', { class: 'later', style: 'margin-top:4px' }); d.appendChild(el('summary', {}, (did.length ? rest.length + ' more' : rest.length) + ' from this email on your list')); rest.forEach(function (o) { d.appendChild(el('div', {})).appendChild(b(o.name + when(o), 'Sign up: ' + o.name, function () { seeOut(o.id, true); }, 'link')); }); box.appendChild(d); }
+  if (rest.length === 1) acts.appendChild(b('Sign up for this', 'Sign up for this: ' + rest[0].name, function () { seeOut(rest[0].id, true); }));
+  if (l.length || x.over) return;
+  function form() { startWait({ name: x.title.replace(/^((re|fwd?):\s*)+/i, '').slice(0, 100), to: x.from || '', mail: x.id }); }
+  acts.appendChild(b('Sign up for this', 'Sign up for this: ' + x.title, form)); acts.appendChild(b('I already did', 'I already signed up: ' + x.title, function () { P.did = P.did === x ? null : x; x.open = true; drawP(); }));
+  if (P.did !== x) return;
+  var words = x.title.toLowerCase().match(/[a-z]{4,}/g) || [], c = (S.outings || []).filter(function (o) { return !o.off && o.st !== 'skip'; }).map(function (o) { return { o: o, n: words.filter(function (w) { return o.name.toLowerCase().indexOf(w) >= 0; }).length * 10 + (o.st ? 5 : 0) }; }).filter(function (y) { return y.n; }).sort(function (p, q) { return q.n - p.n; }).slice(0, 6), f = el('div', { class: 'leg open', style: 'margin-top:10px' }); box.appendChild(f);
+  f.appendChild(el('p', { class: 'ask', style: 'margin-top:0' }, c.length ? 'Which one is it?' : 'It isn\'t in Things to do yet.'));
+  c.forEach(function (y) { var o = y.o; f.appendChild(b(o.name + (o.nodate ? '' : when(o)) + (o.st === 'going' ? ' (booked)' : o.st === 'asked' ? ' (waiting)' : ''), 'It\'s ' + o.name, function (z) { call('tie', { mail: x.id, out: o.id }, z, function (s) { P.did = null; show(s); say(s.said + (o.st ? '' : ' Now say who it\'s for.')); if (o.st) drawP(); else seeOut(o.id, true); }); }, 'wide')).style.marginTop = '6px'; });
+  var add = f.appendChild(b(c.length ? 'None of these, add it' : 'Add it', 'Add it to Things to do', form, 'wide')); add.style.marginTop = '6px';
+}
 function drawH(box, p, a) {
   var h = P.h;
   if (P.err) { box.appendChild(el('p', { class: 'warn' }, P.err)); box.appendChild(el('button', { type: 'button', class: 'wide', style: 'margin-top:10px', on: function () { loadH(h && h.next || 0); } }, 'Try again')); if (!h) return; }
@@ -1288,7 +1326,7 @@ function drawH(box, p, a) {
     if (!x.log) {
       var mv = el('div', { class: 'acts' });
       if (x.inbox) mv.appendChild(el('button', { type: 'button', 'aria-label': 'Archive: ' + x.title, on: function () { moveMail(x, 'archive'); } }, 'Archive'));
-      mv.appendChild(el('button', { type: 'button', 'aria-label': 'Sign up for this: ' + x.title, on: function () { startWait({ name: x.title.replace(/^((re|fwd?):\s*)+/i, '').slice(0, 100), to: x.from || '', mail: x.id }); } }, 'Sign up for this'));
+tied(i, mv, x);
       mv.appendChild(el('button', { type: 'button', 'aria-label': 'Delete: ' + x.title, on: function () { moveMail(x, 'trash'); } }, 'Delete')); i.appendChild(mv);
     }
     if (!x.account && p.accounts.length > 1) {    // couldn't tell, so you can say
@@ -1351,7 +1389,7 @@ function shortHint(box) {    // one tap to GitHub with the file already filled i
 }
 function askText(a, by, legs) {
   var t = legs.filter(function (x) { return x.leg === 'to'; })[0], h = legs.filter(function (x) { return x.leg === 'back'; })[0], id = (link.url.match(/\/s\/([\w-]+)\/exec/) || [])[1], tok = legs[0].tok, there = a.place || 'my appointment';
-  return 'Hi ' + by.split(' ')[0] + ', could you give me a ride on ' + dayName(a.day) + '? ' + (t ? 'Pick me up at my house at ' + t12(t.at) + ' to get to ' + there + '.' : '') + (h ? (t ? ' Then pick me up there at ' : 'Pick me up at ' + there + ' at ') + t12(h.at) + ' to come home.' : '') + (id && tok ? '\n\nYes or no: ' + location.origin + location.pathname.replace(/index\.html$/, '') + '#' + (shortOk && tok.length === 10 ? tok : 'ride=' + id + '.' + tok) : '');
+  return 'Hi ' + by.split(' ')[0] + ', could you give me a ride on ' + dayName(a.day) + '? ' + (t ? 'Pick me up at my house at ' + t12(t.at) + ' to get to ' + there + '.' : '') + (h ? (t ? ' Then pick me up there at ' : 'Pick me up at ' + there + ' at ') + t12(h.at) + ' to take me home.' : '') + (id && tok ? '\n\nYes or no: ' + location.origin + location.pathname.replace(/index\.html$/, '') + '#' + (shortOk && tok.length === 10 ? tok : 'ride=' + id + '.' + tok) : '');
 }
 /** What's left to do about the ride, under the appointment. */
 function rideNext(box, a) {
@@ -1513,9 +1551,14 @@ function apptForm() {
   var inB = !!A && A.inB, box = $('apptForm'); box.textContent = ''; box.hidden = !A || inB; $('addAppt').hidden = !!A && !inB; if (!A) { if (tab === 'bujo') drawB(); return; }
   if (inB) { box = $('bForm'); if (!box) return; box.textContent = ''; }
   function set(k, v) { return function () { A[k] = v; if (k === 'who' && v !== N.who[0] || k === 'virtual' && v) A.ride = false; apptForm(); }; }
-  if (inB) options(box, [['\u25cb Event', set('ev', true), A.ev], ['\u25b3 Appointment', set('ev', false), !A.ev]]);
+  if (inB) options(box, [['\u25cb Event', set('ev', true), A.ev], ['\u25b3 Appointment', function () { A.ev = A.fam = false; A.whos = null; apptForm(); }, !A.ev]]);
   box.appendChild(el('p', { class: 'ask' }, 'Who is it for?'));
-  options(box, N.who.map(function (w, i) { return [i ? w : 'Me', set('who', w), A.who === w]; }));
+  if (A.ev) {    // any mix of people
+    A.whos = A.whos || [A.who]; var everyone = A.whos.length === N.who.length;
+    function pick(l) { return function () { if (!l.length) return; A.whos = l; A.fam = l.length > 1; A.who = A.fam ? N.who[0] : l[0]; if (A.who !== N.who[0] || A.fam) A.ride = false; apptForm(); }; }
+    options(box, [['Everybody', pick(everyone ? [N.who[0]] : N.who.slice()), everyone]].concat(N.who.map(function (w, i) { var on = A.whos.indexOf(w) >= 0; return [i ? w : 'Me', pick(everyone ? [w] : N.who.filter(function (n) { return n === w ? !on : A.whos.indexOf(n) >= 0; })), on && !everyone]; })), 'three');
+    if (A.fam) box.appendChild(el('p', { class: 'hint' }, 'It goes on your calendar and ' + list3(A.whos.filter(function (n) { return n !== N.who[0]; })) + '\'s.' + (N.kids.some(function (k) { return k.strict && A.whos.indexOf(k.name) >= 0; }) ? ' Other people can see ' + N.kids.filter(function (k) { return k.strict; })[0].name + '\'s.' : '')));
+  } else options(box, N.who.map(function (w, i) { return [i ? w : 'Me', set('who', w), A.who === w]; }));
   field(box, 'What is it?', 'text', 'title', { placeholder: A.ev ? 'Like: movie night' : 'Like: dentist' });
   var two = el('div', { class: 'two' }); field(two, 'Day', 'date', 'day', { min: S.today }); if (!A.ev || !A.all) field(two, 'Time', 'time', 'at'); box.appendChild(two);
   if (A.ev) box.appendChild(el('div', { style: 'height:8px' }));
@@ -1527,7 +1570,7 @@ function apptForm() {
   box.appendChild(el('p', { class: 'ask' }, 'Where?'));
   options(box, [['In person', set('virtual', false), !A.virtual], ['Virtual', set('virtual', true), A.virtual]]); }
   if (A.ev || !A.virtual) field(box, (A.ev && !A.ride ? 'Where?' : 'Address') + (A.ride ? '' : ' (optional)'), 'text', 'where');
-  if ((A.ev ? !A.all : !A.virtual) && A.who === N.who[0]) {
+  if ((A.ev ? !A.all && !A.fam : !A.virtual) && A.who === N.who[0]) {
     box.appendChild(el('p', { class: 'ask' }, 'Need a ride?'));
     options(box, [['No', false], ['Yes', true]].map(function (x) { return [x[0], set('ride', x[1]), A.ride === x[1]]; }));
     if (A.ride) box.appendChild(el('p', { class: 'hint' }, 'After you save, you pick who to ask.'));
@@ -1546,7 +1589,7 @@ function apptForm() {
   field(box, 'Note to yourself (optional)', 'text', 'note');
   var save = el('button', { type: 'button', class: 'go wide', style: 'margin-top:14px' }, 'Add it');
   save.onclick = function () {
-    var q = { who: A.who, title: A.title, day: A.day, at: A.at, mins: A.mins, virtual: A.virtual, where: A.where, note: A.note, remind: A.remind, needRide: A.ride && !(A.ev && A.all) }; if (A.ev) { q.all = !!A.all; q.mine = A.mine !== false; }
+    var q = { who: A.ev && A.whos ? A.whos : A.who, title: A.title, day: A.day, at: A.at, mins: A.mins, virtual: A.virtual, where: A.where, note: A.note, remind: A.remind, needRide: A.ride && !(A.ev && A.all) }; if (A.ev) { q.all = !!A.all; q.mine = A.mine !== false; }
     call(A.ev ? 'event' : 'appt', q, save, function (s) { if (A && A.inB) B.kind = 'Task'; A = null; show(s); apptForm(); say(s.said); var n = s.made && S.appts.filter(function (a) { return a.id === s.made; })[0]; if (n) { allAppts = true; if (tab !== 'appts') go('appts'); openRide(n, 'to'); $('appts').querySelector('.leg.open [aria-label="Who\'s driving"]').scrollIntoView({ block: 'center' }); } });
   };
   box.appendChild(save);
