@@ -222,7 +222,7 @@ label input,label select{margin-top:4px;color:var(--ink);font-size:17px}
 
 <script>
 var $ = function (id) { return document.getElementById(id); };
-var PAGE = '4.0', NEEDS = '3.5';    // this page, and the oldest script it works with
+var PAGE = '4.1', NEEDS = '3.5';    // this page, and the oldest script it works with
 var S = null, N = null, trip = null, form = { kind: '', place: '', other: false }, day = '', side = '', tab = 'home', kid = 0, week = { home: 0, work: 0 }, both = false, WEEKS = 26, more = false, ask = '', sure = '', many = '', busy = false, times = false, noting = false, queue = load(), sending = false, toastT, link = get('li_link');
 
 function get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
@@ -379,13 +379,36 @@ function drawBig(all) {
 }
 /** Every kid's events in one list. School hours, drop-offs and whose night it is stay on their own tabs. */
 var allFar = false;
+function order(n) { return S.kids.map(function (k) { return k.name; }).indexOf(n); }
+/** Runs of weekdays a kid has no school and nothing on their list says so. A break carries over the weekend. */
+function daysOff(k, end, times) {
+  var out = [], run = null;
+  for (var d = S.today; d <= S.until && (d <= end || run); d = plusDays(d, 1)) {
+    var wd = new Date(d + 'T12:00').getDay(); if (wd === 0 || wd === 6) continue;
+    var off = !k.school[d] && !times.some(function (x) { return x.all && /no school/i.test(x.text) && x.day <= d && (x.to || x.day) >= d; });
+    if (!off) { run = null; continue; }
+    if (run) run.to = d; else out.push(run = { day: d, at: '', all: true, type: 'event', text: 'No school' });
+  }
+  return out;
+}
+/** A run of days off, split at each weekend. */
+function weeks5(x) {
+  var out = [], last = x.to || x.day, cur = null;
+  for (var d = x.day; d <= last; d = plusDays(d, 1)) { var wd = new Date(d + 'T12:00').getDay(); if (wd === 0 || wd === 6) { cur = null; continue; } if (cur) cur.to = d; else out.push(cur = { day: d, at: '', all: true, type: 'event', text: x.text }); }
+  return out;
+}
 function drawAll() {
   var top = $('tab-over'), end = plusDays(S.today, allFar ? 60 : 13), list = [], more2 = 0; if (tab !== 'over') return; top.textContent = '';
   S.kids.forEach(function (k) { k.times.forEach(function (x) {
     if (!/^(event|ball|appt)$/.test(x.type) || x.far || x.pick === 'skip' || (x.to || x.day) < S.today || x.at && new Date(x.day + 'T' + (x.end || x.at)).getTime() < Date.now()) return;
     if (x.day > end) { if (x.day <= plusDays(S.today, 60)) more2++; return; }
-    var btn = x.take || x.pick === 'new' || x.pick === 'mine', same = !btn && list.filter(function (y) { return !y.btn && y.x.day === x.day && y.x.at === x.at && y.x.text === x.text; })[0];
+    var btn = x.take || x.pick === 'new' || x.pick === 'mine', same = !btn && list.filter(function (y) { return !y.btn && y.x.day === x.day && y.x.at === x.at && (y.x.to || '') === (x.to || '') && y.x.text === x.text; })[0];
     if (same) same.who.push(k.name); else list.push({ x: x, who: [k.name], btn: btn });
+  }); });
+  S.kids.forEach(function (k, n) { daysOff(k, S.today < S.until ? (end < S.until ? end : S.until) : '', k.times).forEach(function add(x) {    // days with no class and no event saying why
+    function twin(z) { return list.filter(function (y) { return !y.btn && /^no school/i.test(y.x.text) && y.x.day === z.day && (y.x.to || y.x.day) === (z.to || z.day); })[0]; }
+    var same = twin(x), cut = same ? [] : weeks5(x); if (cut.length > 1 && cut.some(twin)) { cut.forEach(add); return; }
+    if (same) { same.who.push(k.name); same.who.sort(function (a, b) { return order(a) - order(b); }); } else list.push({ x: x, who: [k.name], btn: false });
   }); });
   list.sort(function (a, b) { return a.x.day + (a.x.all ? '00' : a.x.at || '99') < b.x.day + (b.x.all ? '00' : b.x.at || '99') ? -1 : 1; });
   var c = el('section', {}), last = ''; top.appendChild(c); c.appendChild(el('h2', { style: 'margin-bottom:4px' }, 'Coming up for the kids'));
