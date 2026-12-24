@@ -126,6 +126,10 @@ label input,label select{margin-top:4px;color:var(--ink);font-size:17px}
 .past{opacity:.5}
 .when b{white-space:nowrap}
 .hist .link{text-align:left}
+.evl{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:9px 0;border-top:1px solid var(--line)}
+.evl>div{flex:1;min-width:0;overflow-wrap:anywhere}
+.evl>span,.evl>button{flex:none;max-width:42%;text-align:right}
+.evl>button:not(.link){text-align:center}
 .dayc{margin-top:12px}
 .dayh{display:flex;flex-wrap:wrap;gap:2px 12px;align-items:baseline;justify-content:space-between}
 .dayh h2{margin:0}
@@ -233,7 +237,7 @@ label input,label select{margin-top:4px;color:var(--ink);font-size:17px}
 
 <script>
 var $ = function (id) { return document.getElementById(id); };
-var PAGE = '5.2', NEEDS = '4.3';    // this page, and the oldest script it works with
+var PAGE = '5.4', NEEDS = '4.3';    // this page, and the oldest script it works with
 var S = null, N = null, trip = null, form = { kind: '', place: '', other: false }, day = '', side = '', tab = 'home', kid = 0, week = { home: 0, work: 0 }, both = false, WEEKS = 26, more = false, ask = '', sure = '', many = '', busy = false, times = false, noting = false, queue = load(), sending = false, toastT, link = get('li_link');
 
 function get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
@@ -434,6 +438,7 @@ function drawAll() {
   });
   function drop(names, day, at, text) { list = list.filter(function (y) { return y.own || y.x.day !== day || (y.x.at || '') !== at || text.toLowerCase().indexOf(y.x.text.toLowerCase()) < 0 || y.who.some(function (n) { return names.indexOf(n) < 0; }); }); }    // the kids' copies of a family event
   (S.cal || []).forEach(function (x) { if (!x.own || (x.to || x.day) < S.today || far2(x.day) || theirs.length && going.some(function (o) { return x.text.indexOf(o.name) >= 0 && o.day === x.day; })) return; drop(N.who, x.day, '', x.text); list.push({ x: { day: x.day, to: x.to || '', all: true, text: x.text }, who: [], own: true }); });
+  (S.cal || []).forEach(function (x) { if (!/^Work: /.test(x.text) || x.day < S.today || new Date(x.day + 'T' + (x.end || x.at || '23:59')).getTime() < Date.now() || far2(x.day)) return; list.push({ x: { day: x.day, at: x.at, end: x.end || '', all: !x.at, text: x.text }, who: [], own: true }); });    // meetings on the work calendar
   (S.appts || []).forEach(function (a) {
     if ((a.fam || []).length) drop(a.fam, a.day, a.at, a.title);
     if (theirs.indexOf(a.id) >= 0 || list.some(function (y) { return !y.own && y.who.indexOf(a.who) >= 0 && y.x.day === a.day && y.x.at === a.at; }) || far2(a.day)) return;
@@ -450,7 +455,8 @@ function drawAll() {
 }
 function dayCard(top, d, n, list) {
   var w = markOn('work', d), oc = markOn('oncall', d), tags = [], here = n < S.kids[0].nights.length ? kidsOn(d) : [];
-  if (w) tags.push(/^wfh/i.test(w.title) ? 'Working from home' : 'Off work'); if (oc) tags.push('On call'); if (S.paydays.indexOf(d) >= 0) tags.push('Payday');
+  var shift = (S.cal || []).filter(function (x) { return x.day === d && x.at && /^Work(, from home)?$/.test(x.text) && new Date(d + 'T' + (x.end || '23:59')).getTime() > Date.now(); }), home = w && /^wfh/i.test(w.title);
+  if (w && !home) tags.push('Off work'); else if (shift.length) shift.forEach(function (x) { tags.push((home || /home/.test(x.text) ? 'Work from home, ' : 'Work, ') + t12at(d, x.at) + ' to ' + t12at(d, x.end)); }); else if (home) tags.push('Work from home'); if (oc) tags.push('On call'); if (S.paydays.indexOf(d) >= 0) tags.push('Payday');
   if (!list.length && !tags.length && n > 1) return;    // a quiet day
   var c = el('section', { class: 'dayc' }), hd = el('div', { class: 'dayh' }); top.appendChild(c); c.appendChild(hd);
   hd.appendChild(el('h2', {}, nearDay(d) + (n === 1 ? ', ' + dayName(d) : ''))); if (here.length) hd.appendChild(el('span', { class: 'soft' }, list3(here) + (here.length > 1 ? ' are' : ' is') + ' here'));
@@ -1227,6 +1233,7 @@ function drawP() {
   if (!a) { fact(dl, 'Email them', p.email, p.email && 'mailto:' + p.email); fact(dl, 'Website', p.site, web(p.site)); fact(dl, 'Address', p.address); }
   if (!dl.firstChild) c.appendChild(el('p', { class: 'soft' }, 'No details saved in Notion yet.'));
   var link = web((a || p).link); if (link) { var lp = el('p', { style: 'margin-top:12px' }); lp.appendChild(out('Open in Notion', link)); c.appendChild(lp); }
+  provEvents(top);
   if (!a && p.accounts.length) {
     var ac = el('section', {}), al = el('div', { class: 'list' }); ac.appendChild(el('h2', { style: 'margin-bottom:4px' }, 'Accounts')); ac.appendChild(al); top.appendChild(ac);
     p.accounts.forEach(function (x) { var b = el('button', { type: 'button', on: function () { goP(p, x); } }, x.name); if (x.status) b.appendChild(el('span', {}, x.status)); al.appendChild(b); });
@@ -1271,29 +1278,45 @@ function clearRow(box, p, a) {
   box.appendChild(d);
 }
 /** What this email turned into in Things to do. The app's copy wins, so it's right the moment you tap something. */
+function rowWord(x) {
+  var l = outsOf(x); if (!l.length) return x.inbox ? 'In inbox' : '';
+  var a = l.filter(function (o) { return o.st === 'going'; }), k = l.filter(function (o) { return o.st === 'asked'; }), can = l.filter(function (o) { return !outWord(o); });
+  if (l.length > 1) return l.length + ' events';
+  return a.length ? '\u2713 In' : k.length ? 'Waiting' : can.length ? 'Not yet' : l[0].st === 'skip' ? 'Skipped' : 'Closed';
+}
 function outsOf(x) {
-  var out = (S.outings || []).filter(function (o) { return (o.mails || []).indexOf(x.id) >= 0; }).map(function (o) { return { id: o.id, name: o.name, day: o.nodate ? '' : o.day, st: o.off ? 'off' : o.st, asked: o.asked, on: o.on, due: o.due, to: o.to || '', gone: o.gone, live: true }; });
-  (x.outs || []).forEach(function (y) { if (out.some(function (o) { return o.id === y.id; }) || (x.not || []).indexOf(y.id) >= 0) return; var o = (S.outings || []).filter(function (z) { return z.id === y.id; })[0]; out.push(o ? { id: o.id, name: o.name, day: o.nodate ? '' : o.day, st: o.off ? 'off' : o.st, asked: o.asked, on: o.on, due: o.due, to: o.to || '', gone: o.gone, live: true } : y); });
+  var out = (S.outings || []).filter(function (o) { return (o.mails || []).indexOf(x.id) >= 0; }).map(function (o) { return { id: o.id, name: o.name, day: o.nodate ? '' : o.day, st: o.off ? 'off' : o.st, asked: o.asked, on: o.on, at: o.at, due: o.due, to: o.to || '', gone: o.gone, live: true }; });
+  (x.outs || []).forEach(function (y) { if (out.some(function (o) { return o.id === y.id; }) || (x.not || []).indexOf(y.id) >= 0) return; var o = (S.outings || []).filter(function (z) { return z.id === y.id; })[0]; out.push(o ? { id: o.id, name: o.name, day: o.nodate ? '' : o.day, st: o.off ? 'off' : o.st, asked: o.asked, on: o.on, at: o.at, due: o.due, to: o.to || '', gone: o.gone, live: true } : y); });
   return out.sort(function (a, b) { return (a.day || '9') < (b.day || '9') ? -1 : 1; });
 }
 function seeOut(id, open) { var o = (S.outings || []).filter(function (z) { return z.id === id; })[0]; if (!o) return; O.all = true; if (o.st === 'skip') O.skips = true; if (o.work && !o.st) O.atWork = true; WA = null; if (open) { O.id = id; O.watch = true; O.who = o.want.length ? o.want.slice() : [N.who[0]]; O.hear = o.hear || ''; O.day = O.at = O.end = ''; } go('do'); var r = document.querySelector('[data-out="' + id + '"]'); if (r) r.scrollIntoView({ block: 'start' }); }
+/** Why you can't sign up anymore, or nothing if you still can. */
+function shut(o) { return o.day && (o.to || o.day) < S.today ? 'Already happened' : o.st === 'off' ? 'Canceled' : o.gone ? 'Full' : o.due && o.due < S.today ? 'Sign-up closed ' + dayName(o.due) : ''; }
+function outWord(o) { var past = o.day && (o.to || o.day) < S.today; return o.st === 'going' ? past ? '\u2713 You were in' : '\u2713 You\'re in' : o.st === 'asked' ? past ? 'You asked' : 'Waiting to hear' : o.st === 'skip' ? 'Skipped' : shut(o); }
+function tapB(name, label, fn, cls) { var y = el('button', { type: 'button', 'aria-label': label, class: cls || '' }, name); y.onclick = function () { fn(y); }; return y; }
+/** One event on one line: what and when, and where you're at with it. Sign up shows only if you still can. */
+function outLine(box, o) {
+  var w = outWord(o), r = el('div', { class: 'evl' }), i = el('div', {}); r.appendChild(i); i.appendChild(el('div', { style: 'font-weight:600' }, o.name));
+  var bits = []; if (o.day) bits.push((o.day < S.today ? dayName(o.day) : nearDay(o.day)) + (o.at ? ', ' + t12at(o.day, o.at) : '')); else bits.push('No date yet');
+  if (o.st === 'going' && o.on && o.on.length) bits.push('for ' + names3(o.on)); if (o.st === 'asked' && o.asked) bits.push('asked ' + (o.asked === S.today ? 'today' : dayName(o.asked))); if (!w && o.due) bits.push('sign up by ' + dayName(o.due));
+  i.appendChild(el('div', { class: 'soft' }, bits.join(', ')));
+  if (!w && o.live) r.appendChild(tapB('Sign up', 'Sign up: ' + o.name, function () { seeOut(o.id, true); }));
+  else if (o.live && /^(going|asked)$/.test(o.st)) r.appendChild(tapB(w, w + ', see it: ' + o.name, function () { seeOut(o.id); }, 'link')); else r.appendChild(el('span', { class: 'soft' }, w));
+  box.appendChild(r);
+}
+/** Everything coming up from this provider, each event once, whichever emails it was in. */
+function provEvents(box) {
+  var l = [], seen = {}; ((P.h || {}).items || []).forEach(function (x) { if (x.log || x.gone === 'trash') return; outsOf(x).forEach(function (o) { if (seen[o.id]) return; seen[o.id] = 1; if (o.st === 'skip' || (o.to || o.day || '9') < S.today || !/^(going|asked)$/.test(o.st) && shut(o)) return; l.push(o); }); });
+  if (!l.length) return; l.sort(function (a, b) { return (a.day || '9') + (a.at || '') < (b.day || '9') + (b.at || '') ? -1 : 1; });
+  var c = el('section', { id: 'provEv' }); c.appendChild(el('h2', { style: 'margin-bottom:4px' }, 'Events')); l.forEach(function (o) { outLine(c, o); }); box.appendChild(c);
+}
 function tied(box, acts, x) {
-  var l = outsOf(x), did = l.filter(function (o) { return o.st && o.st !== 'off'; }), rest = l.filter(function (o) { return !o.st && o.live && !shut(o); }), closed = l.filter(function (o) { return o.st === 'off' || !o.st && shut(o); });
-  function shut(o) { return o.day && (o.to || o.day) < S.today ? 'Already happened' : o.gone ? 'Full' : o.due && o.due < S.today ? 'Sign-up closed ' + dayName(o.due) : ''; }
-  function b(name, label, fn, cls) { var y = el('button', { type: 'button', 'aria-label': label, class: cls || '' }, name); y.onclick = function () { fn(y); }; return y; }
+  var l = outsOf(x), b = tapB;
   function when(o) { return o.day ? ', ' + dayName(o.day) : ''; }
-  did.forEach(function (o) {
-    var past = o.day && o.day < S.today, r = el('div', { style: 'margin-top:8px' });
-    r.appendChild(el('div', { style: 'font-weight:650' }, (o.st === 'going' ? '\u2713 ' + (past ? 'You signed up: ' : 'You\'re in: ') : o.st === 'asked' ? '\u2713 ' + (past ? 'You asked for: ' : 'Waiting to hear: ') : 'You skipped: ') + o.name + when(o)));
-    var bits = []; if (o.st === 'going' && o.on && o.on.length) bits.push('For ' + names3(o.on)); if (o.st === 'asked' && o.asked) bits.push('You asked ' + (o.asked === S.today ? 'today' : dayName(o.asked))); if (bits.length) r.appendChild(el('div', { class: 'soft' }, bits.join('. ')));
-    var g = el('div', { style: 'display:flex;gap:18px' }); if (o.live) g.appendChild(b('See it in Things to do', 'See it: ' + o.name, function () { seeOut(o.id); }, 'link'));
-    if (o.live && l.length < 4) g.appendChild(b('Wrong one', 'Not about ' + o.name, function (y) { call('tie', { mail: x.id, out: o.id, off: 1 }, y, function (s) { x.not = (x.not || []).concat(o.id); show(s); say(s.said); drawP(); }); }, 'link')); if (g.childNodes.length) r.appendChild(g); box.appendChild(r);
-  });
-  if (closed.length > 2) { var cl = el('details', { class: 'later', style: 'margin-top:4px' }); cl.appendChild(el('summary', {}, closed.length + ' you can\'t sign up for anymore')); closed.forEach(function (o) { cl.appendChild(why(o)); }); box.appendChild(cl); } else closed.forEach(function (o) { box.appendChild(why(o)); });
-  function why(o) { return el('div', { class: 'soft', style: 'margin-top:6px' }, (o.st === 'off' ? 'Canceled' : shut(o)) + ': ' + o.name + when(o)); }
-  if (rest.length === 1) { box.appendChild(el('div', { style: 'margin-top:8px' }, 'On your list, not signed up yet: ' + rest[0].name + when(rest[0]))); }
-  else if (rest.length) { var d = el('details', { class: 'later', style: 'margin-top:4px' }); d.appendChild(el('summary', {}, (did.length ? rest.length + ' more' : rest.length) + ' from this email on your list')); rest.forEach(function (o) { d.appendChild(el('div', {})).appendChild(b(o.name + when(o), 'Sign up: ' + o.name, function () { seeOut(o.id, true); }, 'link')); }); box.appendChild(d); }
-  if (rest.length === 1) acts.appendChild(b('Sign up for this', 'Sign up for this: ' + rest[0].name, function () { seeOut(rest[0].id, true); }));
+  if (l.length) {
+    var ev = el('div', { style: 'margin-top:6px' }); l.forEach(function (o) { outLine(ev, o); }); box.appendChild(ev);
+    if (l.length === 1 && l[0].live) acts.appendChild(b('Wrong event', 'Not about ' + l[0].name, function (y) { call('tie', { mail: x.id, out: l[0].id, off: 1 }, y, function (s) { x.not = (x.not || []).concat(l[0].id); show(s); say(s.said); drawP(); }); }, 'link'));
+  }
   if (l.length || x.over) return;
   function form() { startWait({ name: x.title.replace(/^((re|fwd?):\s*)+/i, '').slice(0, 100), to: x.from || '', mail: x.id }); }
   acts.appendChild(b('Sign up for this', 'Sign up for this: ' + x.title, form)); acts.appendChild(b('I already did', 'I already signed up: ' + x.title, function () { P.did = P.did === x ? null : x; x.open = true; drawP(); }));
@@ -1318,7 +1341,7 @@ function drawH(box, p, a) {
     if (x.log && x.at && !x.day) bits[0] += ', ' + clock(x.at);
     if (x.dir) bits.push(x.dir); if (x.count > 1) bits.push(x.count + ' messages'); if (x.account && !a) bits.push(x.account);
     var hd = el('summary', {}), old = at && new Date(x.day ? x.day + 'T12:00' : x.at).getFullYear() !== Number(S.today.slice(0, 4)); r.open = !!x.open || P.which === x; r.ontoggle = function () { x.open = r.open; };
-    hd.appendChild(el('span', { class: 'soft' }, !at ? 'No date' : new Date(x.day ? x.day + 'T12:00' : x.at).toLocaleDateString('en-US', old ? { month: 'numeric', day: 'numeric', year: '2-digit' } : { month: 'short', day: 'numeric' }))); hd.appendChild(el('span', { class: 'ttl' }, x.title)); hd.appendChild(el('span', { class: 'soft' }, x.type || '')); r.appendChild(hd);
+    hd.appendChild(el('span', { class: 'soft' }, !at ? 'No date' : new Date(x.day ? x.day + 'T12:00' : x.at).toLocaleDateString('en-US', old ? { month: 'numeric', day: 'numeric', year: '2-digit' } : { month: 'short', day: 'numeric' }))); hd.appendChild(el('span', { class: 'ttl' }, x.title)); hd.appendChild(el('span', { class: 'soft' }, x.log ? x.type || '' : rowWord(x))); r.appendChild(hd);
     i.appendChild(el('div', { style: 'font-weight:650' }, x.title)); i.appendChild(el('div', { class: 'soft' }, bits.join(', ')));
     if (x.who) i.appendChild(el('div', {}, 'Spoke with ' + x.who)); if (x.said) i.appendChild(el('div', { class: 'said' }, x.said));
     if (x.promised) i.appendChild(el('div', {}, 'Promised: ' + x.promised)); if (x.ref) i.appendChild(el('div', {}, 'Ref: ' + x.ref));
