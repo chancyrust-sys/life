@@ -31,6 +31,7 @@ p{margin:0}
 #tab-prov a{color:inherit}
 .said{white-space:pre-line;font-size:16px;margin-top:4px}
 .subs{display:flex;gap:4px;margin-top:12px;overflow-x:auto}
+.subs.six{display:grid;grid-template-columns:repeat(3,1fr)}
 .subs button{flex:1;min-height:44px;padding:6px 4px;font-size:15px;font-weight:650;color:var(--soft);background:var(--card);border-color:transparent;position:relative;white-space:nowrap}
 .subs button[aria-selected=true]{border-color:var(--go);color:var(--ink);background:var(--mark)}
 .subs i{font-style:normal;font-size:12px;margin-left:5px;padding:0 5px;border-radius:9px;background:var(--late);color:var(--card)}
@@ -110,6 +111,7 @@ label input,label select{margin-top:4px;color:var(--ink);font-size:17px}
 .acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
 .acts button{min-height:44px;font-size:15px;padding:6px 12px}
 .btn{display:inline-flex;align-items:center;min-height:44px;font-size:15px;padding:6px 12px;border:1px solid var(--line);border-radius:10px;text-decoration:none;background:var(--card)}
+.acts button[aria-pressed=true]{background:var(--mark);border-color:var(--go);font-weight:650}
 .acts button.go,.row button.go{color:var(--go-ink)}
 .weeks{display:flex;align-items:center;justify-content:space-between;margin-top:14px}
 .weeks+.nights{margin-top:4px}
@@ -127,9 +129,21 @@ label input,label select{margin-top:4px;color:var(--ink);font-size:17px}
 .daylabel:first-child{margin-top:0}
 #toast{position:fixed;left:14px;right:14px;bottom:84px;max-width:480px;margin:auto;background:var(--ink);color:var(--bg);border-radius:12px;padding:14px 16px;display:none}
 [hidden]{display:none!important}
+  .hist { border-top:1px solid var(--line); }
+  .hist summary { display:grid; grid-template-columns:62px minmax(0,1fr) auto; gap:8px; align-items:center; min-height:44px; cursor:pointer; list-style:none; }
+  .hist summary::-webkit-details-marker { display:none; }
+  .hist .ttl { font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .hist[open] .ttl { visibility:hidden; }
+  .hist .body { padding:0 0 12px; overflow-wrap:anywhere; }
+  .leg { font-size:.86rem; color:var(--soft); }
+  .leg .warn { font-size:inherit; }
+  .leg .link { flex:none; font-size:.86rem; padding:4px 0; min-height:36px; margin:0; }
+  .leg.open { background:var(--bg); border-radius:10px; padding:10px 12px; margin:8px 0; color:inherit; }
+  .apt { font-size:1.18rem; font-weight:700; line-height:1.3; }
 </style>
 </head>
 <body>
+<main id="answer" hidden></main>
 <main id="connect" hidden>
   <h1>Connect this phone</h1>
   <p class="soft">Easiest way: on a device that already works, tap Copy my sign-in link at the bottom, then paste it here.</p>
@@ -148,7 +162,6 @@ label input,label select{margin-top:4px;color:var(--ink);font-size:17px}
   <div id="notes"></div>
   <div id="subs" class="subs" role="tablist"></div>
   <div id="tab-home">
-  <div id="hereHome"></div>
   <div id="next"></div>
   <div id="homeWeek" class="weeks"></div>
   <div id="nights" class="nights" aria-label="Whose night"></div>
@@ -173,6 +186,7 @@ label input,label select{margin-top:4px;color:var(--ink);font-size:17px}
     <section id="appts"></section>
     <section id="rides" hidden></section>
   </div>
+  <div id="tab-over" hidden></div>
   <div id="tab-do" hidden></div>
   <div id="tab-journal" hidden>
     <section>
@@ -208,7 +222,7 @@ label input,label select{margin-top:4px;color:var(--ink);font-size:17px}
 
 <script>
 var $ = function (id) { return document.getElementById(id); };
-var PAGE = '3.6', NEEDS = '3.3';    // this page, and the oldest script it works with
+var PAGE = '4.0', NEEDS = '3.5';    // this page, and the oldest script it works with
 var S = null, N = null, trip = null, form = { kind: '', place: '', other: false }, day = '', side = '', tab = 'home', kid = 0, week = { home: 0, work: 0 }, both = false, WEEKS = 26, more = false, ask = '', sure = '', many = '', busy = false, times = false, noting = false, queue = load(), sending = false, toastT, link = get('li_link');
 
 function get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
@@ -248,7 +262,7 @@ function show(s) {
   s.problems.forEach(function (p) { n.appendChild(el('p', { class: 'note' }, p + '. Details are in the Life Intel Log.')); });
   if (day && day < s.today) day = side = '';
   strip(); drawDay();
-  bills(); drawTrip(); drawTimes(); appts(); drawTabs(); hereCards(); if (tab === 'do') drawO(); if (tab === 'bujo') openB(true); else if (tab === 'journal') drawJ();
+  bills(); drawTrip(); drawTimes(); appts(); drawTabs(); if (tab === 'do') drawO(); if (tab === 'over') drawAll(); if (tab === 'bujo') openB(true); else if (tab === 'journal') drawJ();
   $('ver').textContent = 'App ' + PAGE + ', script ' + s.version;
 }
 
@@ -264,7 +278,7 @@ function drawSub() {
   var t = [], n = tab === 'home' ? nightOn(S.today) : null, k = Me();
   if (n) t.push(k.name + (n.who === 'Dad' ? ' is with you tonight' : ' is at ' + k.his + " mom's tonight") + (n.swap ? (k.strict ? ' (swap).' : ' (changed).') : '.'));
   if (tab === 'work' && S.paydays.length) t.push('Next payday: ' + (S.paydays[0] === S.today ? 'today' : dayName(S.paydays[0])) + '.');
-  if (S.ride && Date.now() < new Date(S.today + 'T' + S.ride.back).getTime() + 9e5) t.push('Your ride is at your house at ' + t12(S.ride.home) + ' and picks you up after at ' + t12(S.ride.back) + '.');
+  if (S.ride && Date.now() < new Date(S.today + 'T' + (S.ride.back || S.ride.home)).getTime() + 9e5) t.push(S.ride.home ? 'Your ride is at your house at ' + t12(S.ride.home) + (S.ride.back ? ' and picks you up after at ' + t12(S.ride.back) : '') + '.' : 'Your ride home is at ' + t12(S.ride.back) + '.');
   if (n && !k.strict) {
     var a = K().nights.search(/d/i), b = a;
     if (a > 0) { while (/d/i.test(K().nights.charAt(b + 1))) b++; t.push('Next at your house: ' + dayName(plusDays(S.today, a)) + ' to ' + dayName(plusDays(S.today, b + 1)) + '.'); }
@@ -273,7 +287,7 @@ function drawSub() {
 }
 
 // ---- four sections, each with its own row of pages
-var SECT = { home: 'family', appts: 'family', 'do': 'family', work: 'work', bujo: 'bujo', journal: 'bujo', bills: 'money', prov: 'money' }, lastIn = get('li_last') || {};
+var SECT = { home: 'family', over: 'family', appts: 'family', 'do': 'family', work: 'work', bujo: 'bujo', journal: 'bujo', bills: 'money', prov: 'money' }, lastIn = get('li_last') || {};
 tab = lastIn.now && SECT[lastIn.now] ? lastIn.now : 'home';
 if (tab === 'prov') tab = 'bills';
 function go(to, k) {
@@ -284,6 +298,7 @@ function go(to, k) {
   day = side = ''; both = false; lastIn.now = to; lastIn[SECT[to]] = to; put('li_last', lastIn);
   if (to === 'journal') drawJ();
   if (to === 'do') drawO();
+  if (to === 'over') drawAll();
   redraw(); window.scrollTo(0, 0);
   if (to === 'prov') { drawP(); if (!P.list) loadP(); }
   if (to === 'bujo') openB(again);
@@ -296,11 +311,11 @@ function drawTabs() {
     var b = el('button', { type: 'button', role: 'tab', 'aria-selected': sect === x[0], on: function () { if (sect !== x[0]) { var t = SECT[lastIn[x[0]]] === x[0] ? lastIn[x[0]] : x[2]; go(t); } } }, x[1]);
     if (x[0] === 'money') badge(b, 'Money'); box.appendChild(b);
   });
-  ({ family: N.kids.map(function (k, i) { return ['home', k.name, i]; }).concat([['appts', 'Appts'], ['do', 'Things to do']]), work: [], bujo: [['bujo', 'Day'], ['journal', 'Journal']], money: [['bills', 'Bills'], ['prov', 'Providers']] })[sect].forEach(function (x) {
+  ({ family: [['over', 'Overview']].concat(N.kids.map(function (k, i) { return ['home', k.name, i]; })).concat([['appts', 'Appts'], ['do', 'Things to do']]), work: [], bujo: [['bujo', 'Day'], ['journal', 'Journal']], money: [['bills', 'Bills'], ['prov', 'Providers']] })[sect].forEach(function (x) {
     var b = el('button', { type: 'button', role: 'tab', 'aria-selected': tab === x[0] && (x[0] !== 'home' || kid === x[2]), on: function () { go(x[0], x[2]); } }, x[1]);
     if (x[0] === 'bills') badge(b, 'Bills'); subs.appendChild(b);
   });
-  subs.hidden = !subs.firstChild;
+  subs.hidden = !subs.firstChild; subs.className = subs.children.length > 5 ? 'subs six' : 'subs';
   if (S.journal) { $('jLink').href = S.journal; $('jLink').hidden = false; }
   Object.keys(SECT).forEach(function (x) { $('tab-' + x).hidden = tab !== x; });
   $('tabs').hidden = false;
@@ -362,6 +377,38 @@ function drawBig(all) {
   drawer('mine', 'On my calendar', of('mine').concat(of('appt')).sort(function (a, b) { return a.day < b.day ? -1 : 1; }), [['Remove from my calendar', 'new', 'Off your calendar. It\'s back in Don\'t miss.']]);
   drawer('skip', 'Skipped', of('skip'), [['Put back', 'new', 'It\'s back in Don\'t miss.']]);
 }
+/** Every kid's events in one list. School hours, drop-offs and whose night it is stay on their own tabs. */
+var allFar = false;
+function drawAll() {
+  var top = $('tab-over'), end = plusDays(S.today, allFar ? 60 : 13), list = [], more2 = 0; if (tab !== 'over') return; top.textContent = '';
+  S.kids.forEach(function (k) { k.times.forEach(function (x) {
+    if (!/^(event|ball|appt)$/.test(x.type) || x.far || x.pick === 'skip' || (x.to || x.day) < S.today || x.at && new Date(x.day + 'T' + (x.end || x.at)).getTime() < Date.now()) return;
+    if (x.day > end) { if (x.day <= plusDays(S.today, 60)) more2++; return; }
+    var btn = x.take || x.pick === 'new' || x.pick === 'mine', same = !btn && list.filter(function (y) { return !y.btn && y.x.day === x.day && y.x.at === x.at && y.x.text === x.text; })[0];
+    if (same) same.who.push(k.name); else list.push({ x: x, who: [k.name], btn: btn });
+  }); });
+  list.sort(function (a, b) { return a.x.day + (a.x.all ? '00' : a.x.at || '99') < b.x.day + (b.x.all ? '00' : b.x.at || '99') ? -1 : 1; });
+  var c = el('section', {}), last = ''; top.appendChild(c); c.appendChild(el('h2', { style: 'margin-bottom:4px' }, 'Coming up for the kids'));
+  if (!list.length) c.appendChild(el('p', { class: 'soft' }, 'Nothing in the next ' + (allFar ? 'two months.' : 'two weeks.')));
+  list.forEach(function (y) {
+    var x = y.x, r = el('div', { class: 'when' }), i = el('div', {}), bits = [], name = y.who[0], day = x.day < S.today ? S.today : x.day;
+    if (day !== last) { c.appendChild(el('p', { class: 'daylabel', style: 'margin-top:16px' }, nearDay(day))); last = day; }
+    r.appendChild(el('b', {}, x.all ? 'All day' : t12at(day, x.at))); r.appendChild(i);
+    i.appendChild(el('div', {}, (y.who.length < 2 && x.text.indexOf(name) >= 0 ? '' : list3(y.who) + ': ') + x.text));
+    if (x.to) bits.push('Through ' + dayName(x.to)); if (x.end) bits.push('Until ' + t12at(day, x.end)); if (x.where) bits.push(x.where);
+    if (bits.length) i.appendChild(el('div', { class: 'soft' }, bits.join(', '))); if (x.warn) i.appendChild(el('div', { class: 'warn' }, x.warn));
+    if (x.take) i.appendChild(takeBtn(name, x));
+    else if (y.btn) {
+      var g = el('div', { class: 'acts', style: 'margin-top:6px' });
+      (x.pick === 'mine' ? [['\u2713 On my calendar', 'new', 'Off your calendar.']] : [['Add to my calendar', 'mine', 'On your calendar, with a reminder.'], ['Skip', 'skip', 'Skipped. It\'s under Skipped on ' + name + '\'s tab.']]).forEach(function (d) {
+        var b = el('button', { type: 'button', 'aria-label': (x.pick === 'mine' ? 'Take off my calendar' : d[0]) + ': ' + x.text }, d[0]); if (x.pick === 'mine') b.setAttribute('aria-pressed', 'true');
+        b.onclick = function () { call('choose', { kid: name, k: x.k, to: d[1] }, b, function (s) { show(s); say(d[2]); }); }; g.appendChild(b);
+      }); i.appendChild(g);
+    } else if (x.pick === 'appt' || x.type === 'appt') i.appendChild(el('div', { class: 'soft' }, 'On your calendar'));
+    c.appendChild(r);
+  });
+  if (allFar || more2) c.appendChild(el('button', { type: 'button', class: 'link', on: function () { allFar = !allFar; drawAll(); } }, allFar ? 'Just the next two weeks' : 'Show two months (' + more2 + ' more)'));
+}
 function drawTimes() {
   var box = $('times'), next = $('next'), all = K().times, strict = Me().strict, now = Date.now(); box.textContent = next.textContent = '';
   $('plan').textContent = ''; $('plan').appendChild(el('h2', { style: 'margin-bottom:4px' }, nearDay(planDay()) + (planDay() === S.today ? '' : ', ' + dayName(planDay())))); drawPlan($('plan'), planDay());
@@ -390,11 +437,11 @@ var c = el('div', { class: 'next' }); c.appendChild(el('div', { class: 'soft' },
     });
   }
 }
-/** Puts something from a kid's or Gary's calendar on yours, or takes it off again. */
+/** Puts something from a kid's or the driver's calendar on yours, or takes it off again. */
 function takeBtn(name, x) {
   var k = N.kids.filter(function (y) { return y.name === name; })[0], plain = !k || k.drives || x.all, word = plain ? 'Add to my calendar' : 'I\'m taking ' + k.him, g = el('div', { class: 'acts', style: 'margin-top:6px' });
   var b = el('button', { type: 'button', 'aria-pressed': !!x.mine, 'aria-label': (x.mine ? 'Take off my calendar: ' : word + ': ') + x.text }, x.mine ? '\u2713 On my calendar' : word);
-  b.onclick = function () { call('choose', { kid: name, k: x.take, to: x.mine ? 'new' : 'mine' }, b, function (s) { show(s); say(x.mine ? 'Off your calendar. It\'s still on ' + (k ? k.name + '\'s.' : 'Gary\'s.') : x.all ? 'On your calendar.' : 'On your calendar, with a reminder 30 minutes before.'); }); };
+  b.onclick = function () { call('choose', { kid: name, k: x.take, to: x.mine ? 'new' : 'mine' }, b, function (s) { show(s); say(x.mine ? 'Off your calendar. It\'s still on ' + (k ? k.name + '\'s.' : N.ride + '\'s.') : x.all ? 'On your calendar.' : 'On your calendar, with a reminder 30 minutes before.'); }); };
   g.appendChild(b); return g;
 }
 function timeRow(box, x, d) {
@@ -690,7 +737,7 @@ function known(d) {
   if (S.cal && far >= -7 && far <= 35) {    // your real calendar, all of it
     S.cal.forEach(function (x) { if (x.day === d || x.to && x.day <= d && x.to >= d) out.push({ type: x.kind, at: x.at, status: far < 0 || x.at && new Date(d + 'T' + (x.end || x.at)).getTime() < now ? 'Done' : 'Raw', text: x.text + (x.end && /^Work/.test(x.text) ? ', until ' + t12at(d, x.end) : '') }); });
     if (far >= 0) {
-      (S.outings || []).forEach(function (o) { if (o.due && !o.st && !o.off && !o.gone && gap(d, o.due) >= 0 && gap(d, o.due) < 2) out.push({ type: 'Outing', at: '', status: 'Raw', text: (o.due === d ? 'Last day to ask: ' : 'Ask by tomorrow: ') + o.name }); });
+      (S.outings || []).forEach(function (o) { if (o.due && !o.st && !o.off && !o.gone && gap(d, o.due) >= 0 && gap(d, o.due) < 2) out.push({ type: 'Outing', at: '', status: 'Raw', text: (o.due === d ? 'Last day to ask: ' : 'Ask by tomorrow: ') + o.name }); if (o.st === 'asked' && !o.off && o.hear === d && d > S.today) out.push({ type: 'Outing', at: '', status: 'Raw', text: 'Should hear back: ' + o.name }); });
       var wk = new Date(d + 'T12:00').getDay(), off = wk > 0 && wk < 6 && d <= S.until ? S.kids.filter(function (k) { return !k.school[d]; }).map(function (k) { return k.name; }) : [];
       if (off.length) out.push({ type: 'Event', at: '', status: 'Raw', text: 'No school: ' + list3(off) });
     }
@@ -823,8 +870,10 @@ function outSend(o, to, b, extra) { var q = extra || {}; q.id = o.id; q.to = to;
 function drawO() {
   var top = $('tab-do'); if (tab !== 'do' || !S) return; top.textContent = '';
   var soon = plusDays(S.today, 14), list = S.outings || [], all = list.filter(function (o) { return o.st !== 'skip'; }), skipped = list.filter(function (o) { return o.st === 'skip'; });
-  var plan = all.filter(function (o) { return o.st || o.off; }), ideas = all.filter(function (o) { return !o.st && !o.off; }), work = ideas.filter(function (o) { return o.work; }), can = ideas.filter(function (o) { return !o.work; });
-  if (plan.length) { var p = el('section', {}); p.appendChild(el('h2', { style: 'margin-bottom:4px' }, 'Booked or waiting')); plan.forEach(function (o) { outRow(p, o); }); top.appendChild(p); }
+  var waits = all.filter(function (o) { return o.st === 'asked' && !o.off; }).sort(function (a, b) { return (a.hear || '9') < (b.hear || '9') ? -1 : 1; }), plan = all.filter(function (o) { return o.st && o.st !== 'asked' || o.off; }), ideas = all.filter(function (o) { return !o.st && !o.off; }), work = ideas.filter(function (o) { return o.work; }), can = ideas.filter(function (o) { return !o.work; });
+  if (WA) { waitForm(top); return; }
+  if (waits.length) { var q = el('section', { id: 'waits' }); q.appendChild(el('h2', { style: 'margin-bottom:4px' }, 'Waiting on')); q.appendChild(el('p', { class: 'hint', style: 'margin:0 0 10px' }, 'You asked. Not on any calendar until you get it.')); waits.forEach(function (o) { outRow(q, o); }); top.appendChild(q); }
+  if (plan.length) { var p = el('section', {}); p.appendChild(el('h2', { style: 'margin-bottom:4px' }, 'Booked')); plan.forEach(function (o) { outRow(p, o); }); top.appendChild(p); }
   var c = el('section', { id: 'outings' }); top.appendChild(c); c.appendChild(el('h2', { style: 'margin-bottom:4px' }, 'Things to do'));
   if (!S.outings) { c.appendChild(el('p', { class: 'soft' }, 'These show up once the script is updated.')); return; }
   c.appendChild(el('p', { class: 'hint', style: 'margin:0 0 10px' }, 'Ideas only. Nothing here is on your calendar until you book it.'));
@@ -834,14 +883,46 @@ function drawO() {
   if (O.all || can.length > near.length) c.appendChild(el('button', { type: 'button', class: 'link', on: function () { O.all = !O.all; drawO(); } }, O.all ? 'Just the next two weeks' : 'Show all ' + can.length));
   function fold(name, title, l) { if (!l.length) return; var s = el('details', { class: 'later', style: 'margin-top:4px' }); s.open = !!O[name]; s.ontoggle = function () { O[name] = s.open; }; s.appendChild(el('summary', {}, title + ' (' + l.length + ')')); l.forEach(function (o) { outRow(s, o); }); c.appendChild(s); }
   fold('atWork', 'During your work day', work); fold('skips', 'Skipped', skipped);
+  top.appendChild(el('button', { type: 'button', class: 'wide', style: 'margin-top:14px;background:var(--card)', on: function () { startWait({}); } }, 'Add your own, like a class or meeting'));
+}
+// ---- something you asked for yourself
+var WA = null;
+function startWait(from) { WA = { name: from.name || '', to: from.to || '', url: '', mail: from.mail || '', how: from.to ? 'Email' : 'Website', who: [N.who[0]], day: '', at: '', end: '', where: '', hear: '', note: '' }; if (tab === 'do') drawO(); else go('do'); window.scrollTo(0, 0); }
+function waitForm(top) {
+  var c = el('section', { id: 'waitForm' }); top.appendChild(c); c.appendChild(el('h2', { style: 'margin-bottom:4px' }, 'Something you want to get into'));
+  function f(box, label, type, key, more) { var l = el('label', {}, label), i = el('input', more || {}); i.type = type; i.value = WA[key]; i.oninput = function () { WA[key] = i.value; }; l.appendChild(i); box.appendChild(l); }
+  function pick(label, list, on, tap) { c.appendChild(el('p', { class: 'ask' }, label)); var g = el('div', { class: 'three', role: 'group', 'aria-label': label }); list.forEach(function (x) { g.appendChild(el('button', { type: 'button', 'aria-pressed': on(x), on: function () { tap(x); drawO(); } }, x === N.who[0] ? 'Me' : x)); }); c.appendChild(g); }
+  f(c, 'What is it?', 'text', 'name', { maxlength: 100 });
+  pick('Who\'s it for?', N.who, function (x) { return WA.who.indexOf(x) >= 0; }, function (x) { var k = WA.who.indexOf(x); if (k < 0) WA.who.push(x); else WA.who.splice(k, 1); });
+  pick('How do you sign up?', ['Email', 'Website', 'Other'], function (x) { return WA.how === x; }, function (x) { WA.how = x; });
+  if (WA.how === 'Email') f(c, 'Their email address', 'email', 'to', { autocapitalize: 'off' }); if (WA.how === 'Website') f(c, 'The sign-up link', 'url', 'url', { autocapitalize: 'off' });
+  f(c, 'Which day is it? Leave it blank if you don\'t know yet', 'date', 'day', { min: S.today });
+  var t = el('div', { class: 'two' }); f(t, 'Starts', 'time', 'at'); f(t, 'Ends', 'time', 'end'); c.appendChild(t);
+  f(c, 'Where, or a meeting link (optional)', 'text', 'where', { maxlength: 200 }); f(c, 'When should you hear back? (optional)', 'date', 'hear', { min: S.today }); f(c, 'Notes (optional)', 'text', 'note', { maxlength: 1000 });
+  function save(asked, b) { if (!WA.name.trim()) { say('What is it?'); return; } call('wait', { name: WA.name, who: WA.who, to: WA.how === 'Email' ? WA.to : '', url: WA.how === 'Website' ? WA.url : '', day: WA.day, at: WA.day ? WA.at : '', end: WA.day ? WA.end : '', where: WA.where, hear: WA.hear, note: WA.note, asked: asked, mail: WA.mail }, b, function (s) { WA = null; show(s); say(s.said); }); }
+  c.appendChild(el('button', { type: 'button', class: 'go wide', style: 'margin-top:14px', on: function () { save(true, this); } }, 'I already asked. Waiting to hear'));
+  c.appendChild(el('button', { type: 'button', class: 'wide', style: 'margin-top:8px', on: function () { save(false, this); } }, 'Not yet. Save it for later'));
+  c.appendChild(el('button', { type: 'button', class: 'link', on: function () { WA = null; drawO(); } }, 'Never mind'));
+}
+function names3(a) { return list3(a.map(function (n) { return n === N.who[0] ? 'you' : n; })); }
+/** Who to write to, and the day in words. */
+function reach(o) { var C = S.contact || {}; return o.cm ? { hi: 'Hi ' + C.name, email: C.email, text: C.text } : { hi: 'Hi', email: o.to2 || '', text: '' }; }
+function inWords(o) { var d = new Date(o.day + 'T12:00'); return o.nodate ? '' : ' on ' + d.toLocaleDateString('en-US', { weekday: 'long' }) + ', ' + d.getDate() + ' ' + d.toLocaleDateString('en-US', { month: 'long' }); }
+/** What you should have heard about by today, on the BuJo day. */
+function waitCard(top) {
+  var due = (S.outings || []).filter(function (o) { return o.st === 'asked' && !o.off && o.hear && o.hear <= S.today; });
+  var soon = plusDays(S.today, 1), rides = (S.appts || []).filter(function (a) { return a.day <= soon && ((a.shuttle || []).some(function (x) { return x.st !== 'yes'; }) || a.must && !legOf(a, 'back')); }); if (!due.length && !rides.length) return;
+  var c = el('section', { id: 'waitCard' }); c.appendChild(el('h2', { style: 'margin-bottom:4px' }, 'Waiting on')); top.appendChild(c);
+  rides.forEach(function (a) { var r = el('div', { class: 'row' }), i = el('div', {}), h = legOf(a, 'back'), left = (a.shuttle || []).filter(function (x) { return x.st !== 'yes'; }).map(function (x) { return x.leg === 'to' ? 'pickup' : 'ride home'; }); if (a.must && !h) left.push('ride home'); i.appendChild(el('div', { style: 'font-weight:650' }, a.title)); i.appendChild(el('div', { class: 'warn' }, nearDay(a.day) + ': your ' + left.join(' and ') + (left.length > 1 ? ' aren\'t' : ' isn\'t') + ' confirmed.')); r.appendChild(i); r.appendChild(el('button', { type: 'button', 'aria-label': 'Open the ride: ' + a.title, on: function () { go('appts'); } }, 'Open')); c.appendChild(r); });
+  due.forEach(function (o) { var r = el('div', { class: 'row' }), i = el('div', {}); i.appendChild(el('div', { style: 'font-weight:650' }, o.name)); i.appendChild(el('div', { class: o.hear < S.today ? 'warn' : '' }, o.hear < S.today ? 'You should have heard by ' + dayName(o.hear) + '.' : 'You should hear back today.')); r.appendChild(i); r.appendChild(el('button', { type: 'button', 'aria-label': 'Open: ' + o.name, on: function () { go('do'); } }, 'Open')); c.appendChild(r); });
 }
 function outRow(box, o) {
   var r = el('div', { class: 'row' }), i = el('div', {}), g = el('div', { class: 'acts' }), kids = o.at && o.at < '16:00' && !o.st ? [] : kidsOn(o.day), late = o.due && o.due < S.today; r.appendChild(i); box.appendChild(r);
   i.appendChild(el('div', { style: 'font-weight:650' }, '\u2733 ' + (o.off ? 'Canceled: ' : '') + o.name));
-  i.appendChild(el('div', {}, nearDay(o.day) + (o.to ? ' to ' + dayName(o.to) : '') + (o.at ? ', ' + t12at(o.day, o.at) + (o.guess ? '' : ' to ' + t12at(o.day, o.end)) : o.cm && !o.to ? ', no time given' : '')));
+  i.appendChild(el('div', {}, o.nodate ? 'No date yet' : nearDay(o.day) + (o.to ? ' to ' + dayName(o.to) : '') + (o.at ? ', ' + t12at(o.day, o.at) + (o.guess ? '' : ' to ' + t12at(o.day, o.end)) : o.cm && !o.to ? ', no time given' : '')));
   if (o.where) i.appendChild(el('div', { class: 'soft' }, o.where));
   if (o.st === 'going') i.appendChild(el('div', {}, 'On the calendar for ' + list3(o.on.map(function (n) { return n === N.who[0] ? 'you' : n; })) + '.'));
-  if (o.st === 'asked') i.appendChild(el('div', {}, 'You asked for a spot. Waiting to hear.'));
+  if (o.st === 'asked') { i.appendChild(el('div', {}, 'You asked' + (o.asked ? ' ' + (o.asked === S.today ? 'today' : dayName(o.asked)) : '') + (o.want.length ? ', for ' + names3(o.want) : '') + '.')); if (o.hear) i.appendChild(el('div', { class: o.hear < S.today ? 'warn' : 'soft' }, o.hear < S.today ? 'You should have heard by ' + dayName(o.hear) + '.' : 'You should hear back ' + (o.hear === S.today ? 'today' : 'by ' + dayName(o.hear)) + '.')); }
   if (o.gone && o.st !== 'going') i.appendChild(el('div', { class: 'warn' }, 'They say it\'s full.'));
   if (o.due && !o.st && !o.off) i.appendChild(el('div', { class: gap(S.today, o.due) <= 4 ? 'warn' : 'soft' }, late ? 'The day to ask was ' + dayName(o.due) + '.' : 'Ask by ' + (gap(S.today, o.due) < 2 ? nearDay(o.due).toLowerCase() : dayName(o.due)) + '.'));
   if (o.work && !o.off) i.appendChild(el('div', { class: 'soft' }, 'During your work day.'));
@@ -851,9 +932,12 @@ function outRow(box, o) {
   else if (o.st === 'skip') b('Put back', function (x) { outSend(o, 'back', x); });
   else if (O.id === o.id) b('Close', function () { O.id = ''; drawO(); });
   else {
-    b(o.st === 'going' ? 'Change who\'s going' : o.st === 'asked' ? 'I got a spot' : 'Book this activity', function () { O.id = o.id; O.watch = o.st !== 'going' || o.watch || o.on.indexOf(N.who[0]) >= 0; O.who = o.on.length ? o.on.slice() : [N.who[0]]; drawO(); }, !o.st);
+    b(o.st === 'going' ? 'Change who\'s going' : o.st === 'asked' ? 'I got a spot' : 'Book this activity', function () { O.id = o.id; O.watch = o.st !== 'going' || o.watch || o.on.indexOf(N.who[0]) >= 0; O.who = o.on.length ? o.on.slice() : o.want && o.want.length ? o.want.slice() : [N.who[0]]; O.hear = o.hear || ''; O.day = O.at = O.end = ''; drawO(); }, !o.st);
     if (o.st === 'going') b('Not going', function (x) { if (x.dataset.sure !== '1') { x.dataset.sure = '1'; x.textContent = 'Take it off the calendar?'; return; } outSend(o, 'out', x); });
     else b(o.st === 'asked' ? 'Didn\'t get it' : 'Skip', function (x) { outSend(o, 'skip', x); });
+    var R = reach(o);
+    if (o.st === 'asked' && (o.hear ? o.hear < S.today : o.asked && gap(o.asked, S.today) >= 3) && R.email) g.appendChild(btnA('Write a follow-up', 'mailto:' + R.email + '?subject=' + encodeURIComponent('Following up: ' + o.name) + '&body=' + encodeURIComponent(R.hi + ',\n\nI\'m checking on my request for ' + o.name + inWords(o) + '. Do you know yet if I got in?\n\nThanks,\n' + N.who[0])));
+    if (o.st === 'asked') b('I haven\'t asked yet', function (x) { outSend(o, 'back', x); });
   }
   if (o.about && !(O.id === o.id)) b(O.more === o.id ? 'Hide details' : 'Details', function () { O.more = O.more === o.id ? '' : o.id; drawO(); });
   i.appendChild(g);
@@ -864,7 +948,7 @@ function outRow(box, o) {
 function book(box, o) {
   var f = el('div', { class: 'form', style: 'margin-top:10px' }), n = 1, C = S.contact || {}, kids = O.who.filter(function (x) { return x !== N.who[0]; }), me = O.who.length > kids.length; box.appendChild(f);
   function step(t) { f.appendChild(el('p', { class: 'ask' }, n++ + '. ' + t)); }
-  step('Who\'s going?'); if (o.who) f.appendChild(el('p', { class: 'hint', style: 'margin:0 0 8px' }, 'Open to: ' + o.who));
+  step(o.st === 'asked' ? 'Is this still who\'s going?' : 'Who\'s going?'); if (o.st === 'asked' && o.want.length) f.appendChild(el('p', { class: 'hint', style: 'margin:0 0 8px' }, 'You asked for ' + names3(o.want) + '. Change it only if that changed.')); if (o.who) f.appendChild(el('p', { class: 'hint', style: 'margin:0 0 8px' }, 'Open to: ' + o.who));
   var w = el('div', { class: 'pick', role: 'group', 'aria-label': 'Who\'s going' }); N.who.forEach(function (x) { w.appendChild(el('button', { type: 'button', 'aria-pressed': O.who.indexOf(x) >= 0, on: function () { var k = O.who.indexOf(x); if (k < 0) O.who.push(x); else O.who.splice(k, 1); drawO(); } }, x === N.who[0] ? 'Me' : x)); }); f.appendChild(w);
   if (kids.length && /^veterans( only)?$/i.test((o.who || '').trim())) f.appendChild(el('p', { class: 'warn' }, 'This one says veterans only.'));
   if (o.st !== 'going' && o.st !== 'asked') {
@@ -872,20 +956,28 @@ function book(box, o) {
     if (o.how === 'rsvp') {
       if (o.ask.length) { f.appendChild(el('p', {}, 'They want every one of these answered. They don\'t consider incomplete ones:')); var ul = el('ul', { style: 'margin:6px 0 10px;padding-left:20px' }); o.ask.forEach(function (x) { ul.appendChild(el('li', {}, x)); }); f.appendChild(ul); }
       if (o.url) f.appendChild(el('p', { style: 'margin-bottom:10px' })).appendChild(outA(o.link || 'Open the link in the email', o.url));
-      var day = new Date(o.day + 'T12:00'), when = day.toLocaleDateString('en-US', { weekday: 'long' }) + ', ' + day.getDate() + ' ' + day.toLocaleDateString('en-US', { month: 'long' });
-      var body = 'Hi ' + C.name + ',\n\nI\'d like to RSVP for ' + o.name + ' on ' + when + '.\n\n' + 'Adults: ' + (me ? 1 : 0) + '\nChildren: ' + kids.length + '\n' + o.ask.map(function (x) { return '\n' + x + '\nAnswer: \n'; }).join('') + '\nThanks,\n' + N.who[0];
-      var a = el('div', { class: 'acts', style: 'margin:0 0 8px' }); a.appendChild(btnA('Write the email', 'mailto:' + C.email + '?subject=' + encodeURIComponent('RSVP: ' + o.name + ', ' + when) + '&body=' + encodeURIComponent(body))); a.appendChild(btnA('Write a text', 'sms:' + C.text + '?body=' + encodeURIComponent(body))); f.appendChild(a);
+      var R = reach(o), when = inWords(o);
+      var body = R.hi + ',\n\nI\'d like to ' + (o.cm ? 'RSVP' : 'sign up') + ' for ' + o.name + when + '.\n\n' + 'Adults: ' + (me ? 1 : 0) + '\nChildren: ' + kids.length + '\n' + o.ask.map(function (x) { return '\n' + x + '\nAnswer: \n'; }).join('') + '\nThanks,\n' + N.who[0];
+      var a = el('div', { class: 'acts', style: 'margin:0 0 8px' }); if (R.email) a.appendChild(btnA('Write the email', 'mailto:' + R.email + '?subject=' + encodeURIComponent((o.cm ? 'RSVP: ' : 'Sign-up: ') + o.name + when) + '&body=' + encodeURIComponent(body))); if (R.text) a.appendChild(btnA('Write a text', 'sms:' + R.text + '?body=' + encodeURIComponent(body))); f.appendChild(a);
       f.appendChild(el('p', { class: 'hint', style: 'margin:0 0 8px' }, 'It opens filled in. You check it and send it' + (o.ask.length ? ', with the answers added.' : '.')));
-      f.appendChild(el('button', { type: 'button', class: 'wide', on: function () { outSend(o, 'asked', this); } }, 'I asked. Waiting to hear'));
     } else if (o.how === 'link' && o.url) {
       if (o.code) f.appendChild(el('p', { style: 'margin-bottom:8px' }, 'Access code: ' + o.code));
       var l = el('div', { class: 'acts', style: 'margin:0 0 8px' }); l.appendChild(btnA(o.link || 'Open the page', o.url)); f.appendChild(l);
     }
+    if (o.how !== 'none' || o.own) {
+      step('Did you have to wait for a yes?');
+      var hl = el('label', { style: 'margin-top:0' }, 'When should you hear back? (optional)'), hi = el('input', { type: 'date', min: S.today }); hi.value = O.hear; hi.onchange = function () { O.hear = hi.value; }; hl.appendChild(hi); f.appendChild(hl);
+      f.appendChild(el('button', { type: 'button', class: 'wide', style: 'margin-top:8px', on: function () { outSend(o, 'asked', this, { who: O.who, hear: O.hear }); } }, 'I asked. Waiting to hear'));
+    }
   }
-  step(o.st === 'going' ? 'Save it' : 'Put it on the calendar');
-  if (!o.at && !o.st) f.appendChild(el('p', { class: 'hint', style: 'margin:0 0 8px' }, 'There\'s no time yet, so it goes on as all day.')); if (o.guess) f.appendChild(el('p', { class: 'hint', style: 'margin:0 0 8px' }, 'The email doesn\'t say when it ends, so it goes on for two hours.'));
+  if (o.nodate) {
+    step('When is it?');
+    [['Day', 'date', 'day'], ['Starts', 'time', 'at'], ['Ends', 'time', 'end']].forEach(function (x) { var l = el('label', {}, x[0]), i = el('input', { type: x[1] }); if (x[2] === 'day') i.min = S.today; i.value = O[x[2]] || ''; i.oninput = function () { O[x[2]] = i.value; }; l.appendChild(i); f.appendChild(l); });
+  }
+  step(o.st === 'going' ? 'Save it' : o.st === 'asked' ? 'Put it on the calendar' : o.how === 'none' && !o.own ? 'Put it on the calendar' : 'Or you\'re in already');
+  if (!o.at && !o.st && !o.nodate) f.appendChild(el('p', { class: 'hint', style: 'margin:0 0 8px' }, 'There\'s no time yet, so it goes on as all day.')); if (o.guess) f.appendChild(el('p', { class: 'hint', style: 'margin:0 0 8px' }, 'The email doesn\'t say when it ends, so it goes on for two hours.'));
   if (kids.length && !me) f.appendChild(el('button', { type: 'button', class: 'wide', style: 'margin-bottom:8px', 'aria-pressed': O.watch, on: function () { O.watch = !O.watch; drawO(); } }, O.watch ? '\u2713 On my calendar too, with reminders' : 'Put it on my calendar too, with reminders'));
-  var go2 = el('button', { type: 'button', class: 'go wide', style: 'margin-top:0' }, O.who.length ? 'Add it for ' + list3(O.who.map(function (x) { return x === N.who[0] ? 'me' : x; })) : 'Pick who\'s going first'); go2.disabled = !O.who.length; go2.onclick = function () { outSend(o, 'going', go2, { who: O.who, watch: O.watch }); }; f.appendChild(go2);
+  var go2 = el('button', { type: 'button', class: 'go wide', style: 'margin-top:0' }, O.who.length ? 'Add it for ' + list3(O.who.map(function (x) { return x === N.who[0] ? 'me' : x; })) : 'Pick who\'s going first'); go2.disabled = !O.who.length; go2.onclick = function () { outSend(o, 'going', go2, { who: O.who, watch: O.watch, day: O.day, at: O.at, end: O.end }); }; f.appendChild(go2);
   if (o.about) { var d = el('details', { class: 'later' }); d.appendChild(el('summary', {}, o.cm ? 'What the email says' : 'Details')); d.appendChild(el('p', { class: 'said soft' }, o.about)); f.appendChild(d); }
 }
 function outA(t, u) { return el('a', { href: u, target: '_blank', rel: 'noopener noreferrer', style: 'color:inherit' }, t); }
@@ -900,16 +992,15 @@ function withKids(top, d) {
     var r = el('div', { class: 'row' }), i = el('div', {}); i.appendChild(el('div', { style: 'font-weight:650' }, (x.text.indexOf(k.name) >= 0 ? '' : k.name + ': ') + x.text)); i.appendChild(el('div', {}, x.at ? t12at(d, x.at) + (x.end ? ' to ' + t12at(d, x.end) : '') : 'All day')); i.appendChild(takeBtn(k.name, x)); r.appendChild(i); c.appendChild(r);
   }); });
 }
-// ---- who's here tonight: asked from 4 PM, on Family and BuJo
+// ---- who's here tonight: asked from 4 PM, at the top of the BuJo day
 var H = { who: null, asked: '' };
-function hereCards() { hereCard($('hereHome')); }
 function hereCard(box) {
   box.textContent = ''; if (parseFloat(S.version) < 3.3) return;
   var said = S.tonight, plan = kidsOn(S.today);
   if (!H.who && said) { var l = el('p', { class: 'soft', style: 'margin-top:12px' }, 'Here tonight: ' + (plan.length ? list3(plan) : 'just you') + '. '); l.appendChild(el('button', { type: 'button', class: 'link', style: 'margin-left:6px', on: function () { H = { who: plan.slice(), asked: '' }; again(); } }, 'Change')); box.appendChild(l); return; }
   if (!H.who && new Date().getHours() < 16) return;
   var on = H.who || plan, c = el('section', { class: 'here' }), strict = N.kids.filter(function (k) { return k.strict; })[0], odd = strict && (on.indexOf(strict.name) >= 0) !== (plan.indexOf(strict.name) >= 0), reg = strict && !(nightAt(0) || {}).swap;
-  function again() { hereCards(); if (tab === 'bujo' && !typingB()) drawB(); }
+  function again() { drawB(); }
   c.appendChild(el('h2', { style: 'margin-bottom:8px' }, 'Who\'s here tonight?'));
   var g = el('div', { class: 'three', role: 'group', 'aria-label': 'Who\'s here tonight' }); N.kids.forEach(function (k) { g.appendChild(el('button', { type: 'button', 'aria-pressed': on.indexOf(k.name) >= 0, on: function () { var w = on.slice(), i = w.indexOf(k.name); if (i < 0) w.push(k.name); else w.splice(i, 1); H = { who: w, asked: H.asked }; again(); } }, k.name)); }); c.appendChild(g);
   if (odd && reg) {
@@ -917,7 +1008,7 @@ function hereCard(box) {
     var a = el('div', { class: 'three', role: 'group', 'aria-label': 'Who asked' }); [[strict.mom, 'her'], ['I did', 'me'], ['Both', 'both']].forEach(function (x) { a.appendChild(el('button', { type: 'button', 'aria-pressed': H.asked === x[1], on: function () { H = { who: on.slice(), asked: x[1] }; again(); } }, x[0])); }); c.appendChild(a);
   }
   var b = el('button', { type: 'button', class: 'go wide', style: 'margin-top:12px' }, on.length ? 'Save: ' + list3(N.kids.map(function (k) { return k.name; }).filter(function (n) { return on.indexOf(n) >= 0; })) : 'Save: just me'); b.disabled = odd && reg && !H.asked;
-  b.onclick = function () { call('tonight', { day: S.today, who: on, asked: odd && reg ? H.asked : '' }, b, function (s) { H = { who: null, asked: '' }; show(s); say('Saved.'); }); };
+  b.onclick = function () { call('tonight', { day: S.today, who: on, asked: odd && reg ? H.asked : '' }, b, function (s) { H = { who: null, asked: '' }; show(s); drawB(); say('Saved.'); }); };
   c.appendChild(b); box.appendChild(c);
 }
 /** The strict kid's night, n days out. */
@@ -933,6 +1024,7 @@ function drawB() {
   if (!D && !B.err) { var w0 = el('section', {}); w0.appendChild(el('p', { class: 'soft' }, 'Opening your page.')); top.appendChild(w0); return; }
   D = D || data(); var hour = new Date().getHours(), night = now && (hour >= 17 || B.night), plan = plusDays(S.today, 1);
   if (now) { var hb = el('div', {}); top.appendChild(hb); hereCard(hb); }
+  if (now) waitCard(top);
   if (now && (hour < 12 || !night || D.check || B.check)) checkCard(top, D);
   if (night) topCard(top, "Tomorrow's Top 3", D.next, plan, 'next', 'What matters most tomorrow?');
   topCard(top, now ? 'Top 3' : 'Top 3 for ' + dayName(d), D.lines, d, 'top', now ? 'One can be life admin' : 'Add one');
@@ -1063,16 +1155,19 @@ function drawH(box, p, a) {
     if (x.gone) {
       var u = el('div', { class: 'row' }); u.appendChild(el('div', { class: 'soft' }, (x.gone === 'trash' ? 'Deleted: ' : 'Archived: ') + x.title)); if (x.wait) u.appendChild(el('button', { type: 'button', on: function () { clearTimeout(x.wait); x.wait = x.gone = null; drawP(); } }, 'Undo')); box.appendChild(u); return;
     }
-    var r = el('div', { class: 'row' }), i = el('div', {}), at = x.day || x.at, bits = [!at ? 'No date' : new Date(x.day ? x.day + 'T12:00' : x.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }), x.type];
+    var r = el('details', { class: 'hist' }), i = el('div', { class: 'body' }), at = x.day || x.at, bits = [!at ? 'No date' : new Date(x.day ? x.day + 'T12:00' : x.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }), x.type];
     if (x.log && x.at && !x.day) bits[0] += ', ' + clock(x.at);
     if (x.dir) bits.push(x.dir); if (x.count > 1) bits.push(x.count + ' messages'); if (x.account && !a) bits.push(x.account);
-    i.appendChild(el('div', { class: 'soft' }, bits.join(', '))); i.appendChild(el('div', { style: 'font-weight:650' }, x.title));
+    var hd = el('summary', {}), old = at && new Date(x.day ? x.day + 'T12:00' : x.at).getFullYear() !== Number(S.today.slice(0, 4)); r.open = !!x.open || P.which === x; r.ontoggle = function () { x.open = r.open; };
+    hd.appendChild(el('span', { class: 'soft' }, !at ? 'No date' : new Date(x.day ? x.day + 'T12:00' : x.at).toLocaleDateString('en-US', old ? { month: 'numeric', day: 'numeric', year: '2-digit' } : { month: 'short', day: 'numeric' }))); hd.appendChild(el('span', { class: 'ttl' }, x.title)); hd.appendChild(el('span', { class: 'soft' }, x.type || '')); r.appendChild(hd);
+    i.appendChild(el('div', { style: 'font-weight:650' }, x.title)); i.appendChild(el('div', { class: 'soft' }, bits.join(', ')));
     if (x.who) i.appendChild(el('div', {}, 'Spoke with ' + x.who)); if (x.said) i.appendChild(el('div', { class: 'said' }, x.said));
     if (x.promised) i.appendChild(el('div', {}, 'Promised: ' + x.promised)); if (x.ref) i.appendChild(el('div', {}, 'Ref: ' + x.ref));
     var g = el('div', { style: 'display:flex;gap:18px;margin-top:4px' }); if (x.mail) g.appendChild(out('Open email', x.mail)); if (x.log && web(x.link)) g.appendChild(out('Open in Notion', x.link)); i.appendChild(g);
     if (!x.log) {
       var mv = el('div', { class: 'acts' });
       if (x.inbox) mv.appendChild(el('button', { type: 'button', 'aria-label': 'Archive: ' + x.title, on: function () { moveMail(x, 'archive'); } }, 'Archive'));
+      mv.appendChild(el('button', { type: 'button', 'aria-label': 'Sign up for this: ' + x.title, on: function () { startWait({ name: x.title.replace(/^((re|fwd?):\s*)+/i, '').slice(0, 100), to: x.from || '', mail: x.id }); } }, 'Sign up for this'));
       mv.appendChild(el('button', { type: 'button', 'aria-label': 'Delete: ' + x.title, on: function () { moveMail(x, 'trash'); } }, 'Delete')); i.appendChild(mv);
     }
     if (!x.account && p.accounts.length > 1) {    // couldn't tell, so you can say
@@ -1097,8 +1192,98 @@ var A = null, allAppts = false;
 function field(box, label, type, key, more) { var l = el('label', {}, label), i = el('input', more || {}); i.type = type; i.value = A[key] || ''; i.oninput = function () { A[key] = i.value; }; l.appendChild(i); box.appendChild(l); return i; }
 function rideList() {
   var box = $('rides'), list = S.rides || []; box.textContent = ''; box.hidden = !list.length; if (!list.length) return;
-  box.appendChild(el('h2', { style: 'margin-bottom:4px' }, 'Added to Gary\'s ride calendar'));
-  list.forEach(function (x) { var r = el('div', { class: 'row' }), i = el('div', {}); i.appendChild(el('div', { style: 'font-weight:650' }, x.text)); i.appendChild(el('div', {}, nearDay(x.day) + (x.at ? ', ' + t12at(x.day, x.at) : ''))); i.appendChild(takeBtn('Gary', x)); r.appendChild(i); box.appendChild(r); });
+  box.appendChild(el('h2', { style: 'margin-bottom:4px' }, 'Added to ' + N.ride + '\'s ride calendar'));
+  list.forEach(function (x) { var r = el('div', { class: 'row' }), i = el('div', {}); i.appendChild(el('div', { style: 'font-weight:650' }, x.text)); i.appendChild(el('div', {}, nearDay(x.day) + (x.at ? ', ' + t12at(x.day, x.at) : ''))); i.appendChild(takeBtn(N.ride, x)); r.appendChild(i); box.appendChild(r); });
+}
+var RL = null, APPS = ['Uber', 'Lyft'];
+function isApp(n) { return APPS.indexOf(n) >= 0; }
+function addMin(hm, m) { var t = Number(hm.slice(0, 2)) * 60 + Number(hm.slice(3)) + m; return ('0' + Math.floor(t / 60)).slice(-2) + ':' + ('0' + t % 60).slice(-2); }
+function legOf(a, leg) { return (a.shuttle || []).filter(function (y) { return y.leg === leg; })[0]; }
+/** Opens the ride form. Asking for the pickup counts on the same person to bring you back, unless that's already someone else. */
+function openRide(a, leg) {
+  var t = legOf(a, 'to'), h = legOf(a, 'back'), x = legOf(a, leg) || t || h, by = x ? x.by : N.ride, free = function (y) { return !y || y.by === by || y.st === 'no'; };
+  if (x && x.st === 'no') by = '';
+  RL = { id: a.id, by: by, name: '', phone: '', to: leg === 'to' || !!t && free(t) && t.st !== 'yes', back: leg === 'back' || leg === 'to' && free(h), toAt: t ? t.at : addMin(a.at, -30), backAt: h ? h.at : addMin(a.end, -15) }; appts();
+}
+/** One half of the ride, in small print. */
+function rideLeg(box, a, leg) {
+  var x = legOf(a, leg), to = leg === 'to'; if (!x && !a.canRide || RL && RL.id === a.id) return;
+  var s = el('div', { class: 'leg' }); box.appendChild(s);
+  if (!x) { s.appendChild(el('button', { type: 'button', class: 'link', 'aria-label': (to ? 'Schedule a pickup: ' : 'Schedule a ride home: ') + a.title, on: function () { openRide(a, leg); } }, to ? 'Schedule a pickup' : 'Schedule a ride home')); if (!to && a.must) s.appendChild(el('div', { class: 'warn' }, 'No ride home set, and you can\'t drive after this one.')); return; }
+  var at = t12at(a.day, x.at), what = to ? 'picks you up' : 'brings you home', bad = x.st === 'no' || x.st === 'moved';
+  var words = x.st === 'yes' ? at + ', ' + x.by + ' ' + what + ' \u2713' : x.st === 'no' ? x.by + ' can\'t do the ' + (to ? 'pickup' : 'ride home') + ' at ' + at : x.st === 'moved' ? at + ', ' + x.by + ' said yes to another time' : isApp(x.by) ? at + (to ? ', ' : ' ride home, ') + x.by + ', not booked yet' : at + ', ' + x.by + ' ' + what + (x.st === 'asked' ? ' (waiting)' : ' (not asked)');
+  var r = el('div', { style: 'display:flex;gap:12px;align-items:center' }); r.appendChild(el('span', { class: bad ? 'warn' : '' }, words));
+  if (a.canRide) r.appendChild(el('button', { type: 'button', class: 'link', 'aria-label': (to ? 'Change the pickup: ' : 'Change the ride home: ') + a.title, on: function () { openRide(a, leg); } }, 'Change')); s.appendChild(r);
+}
+function drive(q, b, then) { call('drive', q, b, function (z) { RL = null; show(z); say(z.said); if (then) then(z); }); }
+function smsTo(name, body) { var d = N.drivers.filter(function (x) { return x.name === name; })[0]; return 'sms:' + (d && d.phone || '') + '?body=' + encodeURIComponent(body); }
+function askText(a, by, legs) {
+  var t = legs.filter(function (x) { return x.leg === 'to'; })[0], h = legs.filter(function (x) { return x.leg === 'back'; })[0], id = (link.url.match(/\/s\/([\w-]+)\/exec/) || [])[1], tok = legs[0].tok, there = a.place || 'my appointment';
+  return 'Hi ' + by + ', could you give me a ride on ' + dayName(a.day) + '? ' + (t ? 'Pick me up at my house at ' + t12(t.at) + ' to get to ' + there + '.' : '') + (h ? (t ? ' Then pick me up there at ' : 'Pick me up at ' + there + ' at ') + t12(h.at) + ' to come home.' : '') + (id && tok ? ' Tap to answer: ' + location.origin + location.pathname + '#ride=' + id + '.' + tok : '');
+}
+/** What's left to do about the ride, under the appointment. */
+function rideNext(box, a) {
+  if (RL && RL.id === a.id) { rideForm(box, a); return; }
+  var legs = a.shuttle || [], g = el('div', { class: 'acts', style: 'margin-top:4px' }), who = [];
+  legs.forEach(function (x) { if (x.st !== 'yes' && who.indexOf(x.by) < 0) who.push(x.by); });
+  if (a.canRide) who.forEach(function (by) {
+    var mine = legs.filter(function (x) { return x.by === by; }), wait = mine.filter(function (x) { return x.st === 'asked'; }), q = { id: a.id, by: by, st: 'yes' }; wait.forEach(function (x) { q[x.leg] = x.at; });
+    if (isApp(by)) { wait.forEach(function (x) { g.appendChild(btnA('Book ' + (x.leg === 'to' ? 'the pickup' : 'the ride home') + ' in ' + by, x.url)); }); if (wait.length) g.appendChild(el('button', { type: 'button', on: function () { drive(q, this); } }, 'It\'s booked')); }
+    else if (wait.length) { var s = btnA('Text ' + by, smsTo(by, askText(a, by, wait))); s.removeAttribute('target'); g.appendChild(s); g.appendChild(el('button', { type: 'button', on: function () { drive(q, this); } }, by + ' said yes')); }
+    var rest = mine.filter(function (x) { return x.st !== 'yes' && x.st !== 'asked'; })[0];
+    if (rest && !wait.length) g.appendChild(el('button', { type: 'button', on: function () { openRide(a, rest.leg); } }, rest.st === 'no' ? 'Ask someone else' : rest.st === 'moved' ? 'Ask again' : 'Ask ' + by));
+  });
+  if (g.childNodes.length) box.appendChild(g);
+  if (a.kidHow && legs.length) {
+    var k = N.kids.filter(function (y) { return y.name === N.kid; })[0], f = el('div', { class: 'leg open' }), o = el('div', { class: 'acts' }); f.appendChild(el('div', {}, N.ride + ' isn\'t bringing you back. How are you getting ' + N.kid + ' at ' + t12at(a.day, a.kidHow.at) + '?'));
+    [['stop', 'My ride stops there'], ['home', N.ride + ' or ' + N.sit + ' brings ' + k.him + ' home']].forEach(function (x) { o.appendChild(el('button', { type: 'button', 'aria-pressed': a.kidHow.how === x[0], on: function () { drive({ id: a.id, kidHow: x[0] }, this); } }, x[1])); }); f.appendChild(o);
+    if (a.kidHow.how === 'home') { var ft = btnA('Text ' + N.ride + ' about it', smsTo(N.ride, 'Hi ' + N.ride + ', could you or ' + N.sit + ' bring ' + N.kid + ' home around ' + t12(a.kidHow.at) + ' on ' + dayName(a.day) + '? My ride that day is taking me straight home.')); ft.removeAttribute('target'); f.appendChild(el('div', { class: 'acts' })).appendChild(ft); }
+    box.appendChild(f);
+  }
+}
+function rideForm(box, a) {
+  var f = el('div', { class: 'leg open' }), app = isApp(RL.by), other = RL.by === '+', known = N.drivers.filter(function (d) { return d.name === RL.by; })[0]; box.appendChild(f);
+  f.appendChild(el('p', { class: 'ask', style: 'margin-top:0' }, 'Who\'s driving?'));
+  var g = el('div', { class: 'three', role: 'group', 'aria-label': 'Who\'s driving' }); N.drivers.map(function (d) { return [d.name, d.name]; }).concat([['Uber', 'Uber'], ['Lyft', 'Lyft'], ['Someone else', '+']]).forEach(function (x) { g.appendChild(el('button', { type: 'button', 'aria-pressed': RL.by === x[1], on: function () { RL.by = x[1]; RL.phone = ''; appts(); } }, x[0])); }); f.appendChild(g);
+  function field2(label, key, type) { var l = el('label', {}, label), i = el('input', { type: type }); i.value = RL[key]; i.oninput = function () { RL[key] = i.value; }; l.appendChild(i); f.appendChild(l); }
+  if (other) {
+    if (navigator.contacts && navigator.contacts.select) f.appendChild(el('button', { type: 'button', class: 'wide', style: 'margin-top:8px', on: function () { navigator.contacts.select(['name', 'tel']).then(function (c) { if (!c.length || !RL) return; RL.name = ((c[0].name || [])[0] || '').split(' ')[0]; RL.phone = (c[0].tel || [])[0] || ''; appts(); }, function () {}); } }, 'Pick from my contacts'));
+    field2('Their first name', 'name', 'text');
+  }
+  if (other || known && !known.phone) field2('Their number (optional, saved for next time)', 'phone', 'tel');
+  f.appendChild(el('p', { class: 'ask' }, 'Which rides?'));
+  [['to', 'toAt', 'Pick me up at home'], ['back', 'backAt', 'Pick me up after']].forEach(function (x) {
+    var r = el('div', { style: 'display:grid;grid-template-columns:1fr 132px;gap:8px;margin-top:8px' }), i = el('input', { type: 'time', 'aria-label': x[2] + ', time', style: 'margin:0' }); i.value = RL[x[1]]; i.oninput = function () { RL[x[1]] = i.value; };
+    r.appendChild(el('button', { type: 'button', 'aria-pressed': RL[x[0]], on: function () { RL[x[0]] = !RL[x[0]]; appts(); } }, (RL[x[0]] ? '\u2713 ' : '') + x[2])); r.appendChild(i); f.appendChild(r);
+    if (!RL[x[0]] && legOf(a, x[0])) f.appendChild(el('button', { type: 'button', class: 'link', on: function () { drive({ id: a.id, off: x[0] }, this); } }, x[0] === 'to' ? 'Take the pickup off' : 'Take the ride home off'));
+  });
+  function save(st, b) { var by = other ? RL.name.trim() : RL.by; if (!by) { say(other ? 'What\'s their name?' : 'Pick who\'s driving.'); return; } drive({ id: a.id, by: by, phone: RL.phone, st: st, to: RL.to ? RL.toAt : '', back: RL.back ? RL.backAt : '' }, b); }
+  var nm = other ? 'them' : RL.by || 'them'; f.appendChild(el('button', { type: 'button', class: 'go wide', style: 'margin-top:12px', on: function () { save('asked', this); } }, app ? 'Set it up in ' + RL.by : 'Ask ' + nm));
+  if (!app) f.appendChild(el('p', { class: 'hint' }, 'You get a text to send. They see the day, times and address, not what it\'s for, and can say yes or can\'t to each ride.'));
+  f.appendChild(el('button', { type: 'button', class: 'wide', style: 'margin-top:8px', on: function () { save('yes', this); } }, app ? 'It\'s already booked' : other || !RL.by ? 'They already said yes' : RL.by + ' already said yes'));
+  f.appendChild(el('button', { type: 'button', class: 'link', on: function () { RL = null; appts(); } }, 'Never mind'));
+}
+/** What a driver sees when they tap the link. It needs no sign-in and shows only that ride. */
+function answerPage() {
+  var m = location.hash.match(/^#ride=([\w-]{20,})\.([0-9a-f-]{36})$/); if (!m) return false;
+  var box = $('answer'), url = 'https://script.google.com/macros/s/' + m[1] + '/exec', pick = {}, D = null, note = 'Loading.', busy2 = true; box.hidden = false;
+  function ask(a) { busy2 = true; note = a ? 'Sending.' : 'Loading.'; draw(); fetch(url, { method: 'POST', body: JSON.stringify({ fn: 'answer', q: { t: m[2], a: a } }) }).then(function (r) { return r.json(); }).then(function (j) { busy2 = false; if (j.r) { D = j.r; note = a ? 'Sent. Thank you! If something changes, open this link again and change it.' : ''; (D.legs || []).forEach(function (x) { if (x.st) pick[x.leg] = x.st; }); } else note = j.e || 'That didn\'t work. Try again.'; draw(); }, function () { busy2 = false; note = 'Couldn\'t connect. Check your signal and try again.'; draw(); }); }
+  function draw() {
+    box.textContent = ''; var c = el('section', {});
+    if (D && D.gone) { box.appendChild(el('h1', {}, 'This ride isn\'t needed anymore')); return; }
+    box.appendChild(el('h1', {}, D ? D.name + ' needs a ride' : 'Ride request'));
+    if (D) {
+      c.appendChild(el('h2', {}, dayName(D.day)));
+      D.legs.forEach(function (x) {
+        var to = x.leg === 'to', r = el('div', { class: 'row', style: 'display:block' }), g = el('div', { class: 'two', style: 'margin-top:8px', role: 'group', 'aria-label': to ? 'Pickup' : 'Ride home' }); r.appendChild(el('div', { class: 'apt' }, t12at(D.day, x.at) + (to ? ', pick up at home' : ', ride home')));
+        if (D.place) r.appendChild(el('div', { class: 'soft' }, (to ? 'Going to ' : 'Pick up at ') + D.place));
+        [['yes', 'Yes, I can'], ['no', 'Can\'t']].forEach(function (y) { var b = el('button', { type: 'button', 'aria-pressed': pick[x.leg] === y[0], on: function () { pick[x.leg] = y[0]; note = ''; draw(); } }, y[1]); b.disabled = busy2; g.appendChild(b); }); r.appendChild(g); c.appendChild(r);
+      });
+      var all = D.legs.every(function (x) { return pick[x.leg]; }), b = el('button', { type: 'button', class: 'go wide', style: 'margin-top:14px', on: function () { if (!all) D.legs.forEach(function (x) { if (!pick[x.leg]) pick[x.leg] = 'yes'; }); ask(pick); } }, all || D.legs.length < 2 ? 'Send my answer' : pick.to || pick.back ? 'Answer both to send' : 'Yes to both'); b.disabled = busy2 || !all && (D.legs.length < 2 || !!(pick.to || pick.back)); c.appendChild(b); box.appendChild(c);
+    } else if (!busy2) box.appendChild(el('button', { type: 'button', class: 'go wide', on: function () { ask(); } }, 'Try again'));
+    if (note) box.appendChild(el('p', { role: 'status', style: 'margin-top:14px' }, note));
+  }
+  ask(); return true;
 }
 function appts() {
   rideList();
@@ -1106,24 +1291,18 @@ function appts() {
   box.appendChild(el('h2', {}, 'Coming up'));
   if (!list.length) { box.appendChild(el('p', { class: 'soft' }, 'Nothing in the next two months.')); return; }
   (allAppts ? list : list.slice(0, 6)).forEach(function (a) {
-    var r = el('div', { class: 'row' }), d = el('div', {});
-    d.appendChild(el('div', { style: 'font-weight:650' }, (a.who ? a.who + ': ' : '') + a.title));
-    d.appendChild(el('div', {}, nearDay(a.day) + ', ' + t12at(a.day, a.at) + ' to ' + t12at(a.day, a.end)));
+    var r = el('div', { class: 'row' }), d = el('div', { style: 'flex:1;min-width:0' });
+    rideLeg(d, a, 'to');
+    d.appendChild(el('div', { class: 'apt' }, (a.who ? a.who + ': ' : '') + a.title));
+    d.appendChild(el('div', { style: 'font-weight:600' }, nearDay(a.day) + ', ' + t12at(a.day, a.at) + ' to ' + t12at(a.day, a.end)));
     if (a.where) d.appendChild(el('div', { class: 'soft' }, a.where));
-    (a.shuttle || []).forEach(function (x) {
-      var s = el('div', { class: 'when', style: 'margin-top:6px;padding:6px 0 0' }), i = el('div', {}, x.text); s.appendChild(el('b', {}, t12at(a.day, x.at)));
-      if (x.where) i.appendChild(el('div', { class: 'soft' }, x.where)); s.appendChild(i); d.appendChild(s);
-    });
-    if (a.ride && !(a.shuttle || []).length) d.appendChild(el('div', { class: 'soft' }, 'Ride set up'));
+    rideLeg(d, a, 'back'); rideNext(d, a);
+    if (a.noPlace) d.appendChild(el('div', { class: 'soft' }, 'To set up a ride, add the address on your calendar.'));
     r.appendChild(d);
-    if (a.canRide) {
-      var rb = el('button', { type: 'button', style: 'margin-top:10px', 'aria-label': (a.ride ? 'No ride needed: ' : 'Add a ride: ') + a.title }, a.ride ? 'No ride needed' : 'Add a ride');
-      rb.onclick = function () { call('ride', { id: a.id, on: !a.ride }, rb, function (s) { show(s); say(s.said); }); }; d.appendChild(rb);
-    }
     if (a.added) {
       var b = el('button', { type: 'button', 'aria-label': 'Remove ' + a.title }, 'Remove');
       b.onclick = function () { if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Sure?'; setTimeout(function () { b.dataset.sure = ''; b.textContent = 'Remove'; }, 4000); return; } call('unappt', { id: a.id }, b, function (s) { show(s); say('Removed.'); }); };
-      r.appendChild(b);
+      d.appendChild(el('div', { style: 'margin-top:8px' })).appendChild(b);
     }
     box.appendChild(r);
   });
@@ -1144,8 +1323,8 @@ function apptForm() {
   if (!A.virtual) field(box, 'Address' + (A.ride ? '' : ' (optional)'), 'text', 'where');
   if (!A.virtual && A.who === N.who[0]) {
     box.appendChild(el('p', { class: 'ask' }, 'Need a ride?'));
-    options(box, [['No', set('ride', false), !A.ride], ['Yes', set('ride', true), A.ride]]);
-    if (A.ride) box.appendChild(el('p', { class: 'hint' }, 'Your ride sees the times and the address, not what it\'s for.'));
+    options(box, [['No', false], ['Yes', true]].map(function (x) { return [x[0], set('ride', x[1]), A.ride === x[1]]; }));
+    if (A.ride) box.appendChild(el('p', { class: 'hint' }, 'After you save, you pick who to ask.'));
   }
   N.kids.forEach(function (k) { if (A.who === k.name) box.appendChild(el('p', { class: 'hint' }, 'It goes on your calendar with your reminders, and on ' + k.name + '\'s calendar' + (k.strict ? ', which other people can see.' : '.'))); });
   box.appendChild(el('p', { class: 'ask' }, 'Remind me'));
@@ -1154,7 +1333,7 @@ function apptForm() {
   if (!A.remind.length) box.appendChild(el('p', { class: 'hint' }, 'No reminders. It will still be on your calendar.'));
   field(box, 'Note to yourself (optional)', 'text', 'note');
   var save = el('button', { type: 'button', class: 'go wide', style: 'margin-top:14px' }, 'Add it');
-  save.onclick = function () { call('appt', A, save, function (s) { A = null; apptForm(); show(s); say(s.said); }); };
+  save.onclick = function () { call('appt', { who: A.who, title: A.title, day: A.day, at: A.at, mins: A.mins, virtual: A.virtual, where: A.where, note: A.note, remind: A.remind, needRide: A.ride }, save, function (s) { A = null; apptForm(); show(s); say(s.said); var n = s.made && S.appts.filter(function (a) { return a.id === s.made; })[0]; if (n) { allAppts = true; openRide(n, 'to'); $('appts').querySelector('.leg.open').scrollIntoView({ block: 'center' }); } }); };
   box.appendChild(save);
   box.appendChild(el('button', { type: 'button', class: 'link', on: function () { A = null; apptForm(); } }, 'Never mind'));
 }
@@ -1246,10 +1425,11 @@ window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault()
 window.addEventListener('appinstalled', function () { installer = null; $('install').hidden = true; say('Installed. Open it from your home screen.'); });
 $('install').onclick = function () { if (!installer) return; installer.prompt(); installer = null; $('install').hidden = true; };
 function arrive() { var a = signIn(location.hash); if (!a) return false; history.replaceState(null, '', location.pathname); link = a; put('li_link', a); return true; }
-window.addEventListener('hashchange', function () { if (arrive()) location.reload(); });
+window.addEventListener('hashchange', function () { if (/^#ride=/.test(location.hash) || arrive()) location.reload(); });
 arrive();
-if (link) { keep(); start(); } else $('connect').hidden = false;
-document.addEventListener('visibilitychange', function () { if (link && !document.hidden && S && !document.querySelector('.form:not([hidden])') && !queue.length && !day && !noting && !busy && !A) refresh(); });
+if (answerPage()) {}
+else if (link) { keep(); start(); } else $('connect').hidden = false;
+document.addEventListener('visibilitychange', function () { if (link && !document.hidden && S && !RL && !document.querySelector('.form:not([hidden])') && !queue.length && !day && !noting && !busy && !A) refresh(); });
 </script>
 </body>
 </html>
