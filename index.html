@@ -244,7 +244,7 @@ label input,label select{margin-top:4px;color:var(--ink);font-size:17px}
 
 <script>
 var $ = function (id) { return document.getElementById(id); };
-var PAGE = '5.6', NEEDS = '4.5';    // this page, and the oldest script it works with
+var PAGE = '5.8', NEEDS = '4.6';    // this page, and the oldest script it works with
 var S = null, N = null, trip = null, form = { kind: '', place: '', other: false }, day = '', side = '', tab = 'home', kid = 0, week = { home: 0, work: 0 }, both = false, WEEKS = 26, more = false, ask = '', sure = '', many = '', busy = false, times = false, noting = false, queue = load(), sending = false, toastT, link = get('li_link');
 
 function get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
@@ -534,7 +534,7 @@ function drawRecent() {
     var tx = by[y].filter(function (x) { return x.c === 'text'; }).sort(function (a, b) { return a.t - b.t; }), l = by[y].filter(function (x) { return x.c !== 'text'; }); if (tx.length) l.push({ c: 'texts', t: tx[tx.length - 1].t, l: tx });
     l.sort(function (a, b) { return (a.all ? 1 : 0) - (b.all ? 1 : 0) || b.t - a.t; });
     l.forEach(function (x) {
-      var row = el('div', { class: 'when' }), i = el('div', {}); row.appendChild(el('b', {}, x.all ? 'That day' : t12(timeOf(x.t)))); row.appendChild(i); box.appendChild(row);
+      var row = el('div', { class: 'when' }), i = el('div', {}); row.appendChild(el('b', {}, x.all ? x.c === 'cal' ? 'All day' : 'No time' : t12(timeOf(x.t)))); row.appendChild(i); box.appendChild(row);
       if (x.c === 'call') i.appendChild(el('div', {}, callWords(x)));
       else if (x.c === 'cal') { i.appendChild(el('div', {}, x.m)); i.appendChild(el('div', { class: 'soft' }, 'Was on ' + m.his + ' calendar')); }
       else if (x.c === 'trip') { var t = x.x, bits = []; if (t.left) bits.push('left ' + clock(t.left)); if (t.arrived) bits.push('got there ' + clock(t.arrived)); i.appendChild(el('div', {}, (t.kind === 'pick' ? 'You picked ' + m.him + ' up from ' : 'You dropped ' + m.him + ' off at ') + t.place)); if (bits.length) i.appendChild(el('div', { class: 'soft' }, cap(bits.join(', ')))); }
@@ -631,11 +631,32 @@ function drawEdit() {
   acts.appendChild(el('button', { type: 'button', on: function () { if (this.dataset.sure !== '1') { this.dataset.sure = '1'; this.textContent = 'Sure?'; return; } send({ remove: 1 }, this); } }, 'Remove')); acts.appendChild(el('button', { type: 'button', class: 'link', on: shutEdit }, 'Never mind'));
 }
 function shutEdit() { ED = null; if ($('edit').open) $('edit').close(); }
+// ---- who drove between houses, for the Kids Log
+var HO = null;
+/** Today's switch, if there is one and nobody's logged who drove. A trip of yours counts. */
+function openSwitch() {
+  var k = Me(), x = k.strict && S && K().times.filter(function (y) { return y.sw && y.day === S.today; })[0]; if (!x || x.by) return null;
+  return S.trips.some(function (t) { return t.done && t.kid.indexOf(k.name) >= 0 && t.kind === (x.sw === 'me' ? 'pick' : 'drop') && t.place.indexOf(k.mom) === 0 && new Date(t.done).toDateString() === new Date().toDateString(); }) ? null : x;
+}
+function startHand(to, d, by) { HO = { to: to, day: d, by: by || '', name: '', at: '', note: '' }; form = { kind: '', place: '', other: false, open: true }; drawTrip(); $('trip').scrollIntoView({ block: 'center' }); }
+function drawHand(box) {
+  var k = Me(), mine = HO.to === 'me'; function set(a, v) { return function () { HO[a] = v; drawTrip(); }; }
+  box.appendChild(el('h2', {}, 'Who drove ' + k.him + '?'));
+  options(box, [['To my house', set('to', 'me'), mine], ['To ' + k.his + " mom's", set('to', 'her'), !mine]]); box.appendChild(el('div', { style: 'height:8px' }));
+  options(box, [[mine ? 'I got ' + k.him : 'I took ' + k.him, set('by', 'me'), HO.by === 'me'], [k.mom, set('by', 'her'), HO.by === 'her'], ['Other', set('by', 'other'), HO.by === 'other']], 'three');
+  function fd(p, t, type, key, more) { var l = el('label', {}, t), n = el('input', Object.assign({ type: type }, more || {})); n.value = HO[key]; n.oninput = n.onchange = function () { HO[key] = n.value; }; l.appendChild(n); p.appendChild(l); }
+  if (HO.by === 'other') fd(box, 'Who was it? (optional)', 'text', 'name');
+  var two = el('div', { class: 'two' }); fd(two, 'Day', 'date', 'day', { max: S.today }); fd(two, 'Time (optional)', 'time', 'at'); box.appendChild(two); fd(box, 'Note (optional)', 'text', 'note');
+  box.appendChild(el('p', { class: 'hint' }, 'It goes in the Kids Log. Stick to what happened.'));
+  box.appendChild(el('button', { type: 'button', class: 'go wide', style: 'margin-top:12px', on: function () { if (!HO.by) { say('Pick who drove.'); return; } call('handoff', HO, this, function (s) { HO = null; form.open = false; show(s); say(s.said); }); } }, 'Save'));
+  box.appendChild(el('button', { type: 'button', class: 'link', on: function () { HO = null; form.open = false; drawTrip(); } }, 'Never mind'));
+}
 function timeRow(box, x, d) {
     var past = d === S.today && (x.end || x.at) && new Date(d + 'T' + (x.end || x.at)).getTime() < Date.now();
     var r = el('div', { class: past ? 'when past' : 'when' }), i = el('div', {}, x.text); r.appendChild(el('b', {}, x.all ? 'All day' : t12at(d, x.at)));
     var bits = []; if (x.to) bits.push('Through ' + dayName(x.to)); if (x.end) bits.push('Until ' + t12at(d, x.end)); if (x.where) bits.push(x.where);
     if (bits.length) i.appendChild(el('div', { class: 'soft' }, bits.join(', '))); if (x.warn) i.appendChild(el('div', { class: 'warn' }, x.warn)); r.appendChild(i);
+    if (x.sw && d === S.today) { if (x.by) i.appendChild(el('div', { class: 'soft' }, '\u2713 Logged: ' + (x.by === 'me' ? 'you' : x.by === 'her' ? Me().mom : 'someone else') + ' drove')); if (!trip) i.appendChild(el('button', { type: 'button', class: 'link', on: function () { startHand(x.sw, d); } }, x.by ? 'Add to it' : 'Log who drove')); }
     if (x.eid && !past) editBtn(i, x);
     if (x.take && !past) i.appendChild(takeBtn(Me().name, x)); else if (x.pick && x.pick !== 'skip') pickBtn(i, x, past);
     if (d === S.today && !trip && (x.type === 'drop' || x.type === 'pick' || x.place)) r.appendChild(el('button', { type: 'button', on: function () { form = { kind: x.type === 'pick' ? 'pick' : 'drop', place: x.place || Me().places[0], other: false }; drawTrip(); $('trip').scrollIntoView({ block: 'center' }); } }, 'Start'));
@@ -772,6 +793,11 @@ function drawTrip() {
   var box = $('trip'), started = trip && (trip.left || trip.arrived || trip.done), pick = (trip || form).kind === 'pick', k = Me();
   box.textContent = ''; box.hidden = !started && !form.open && !form.kind;
   var dv = $('drv'); dv.hidden = tab !== 'home' || !box.hidden; dv.textContent = 'Drive'; dv.setAttribute('aria-label', 'Drop ' + k.him + ' off or pick ' + k.him + ' up'); dv.onclick = function () { form.open = true; drawTrip(); };
+  var sx = tab === 'home' && box.hidden && openSwitch();
+  if (sx) {    // stays small, and goes away once it's logged
+    box.hidden = false; box.appendChild(el('p', { class: 'ask', style: 'margin-top:0' }, sx.sw === 'me' ? 'Who drove ' + k.him + ' to your house today?' : 'Who drove ' + k.him + ' to ' + k.his + ' mom\'s today?'));
+    options(box, [[sx.sw === 'me' ? 'I got ' + k.him : 'I took ' + k.him, function () { startHand(sx.sw, S.today, 'me'); }], [k.mom, function () { startHand(sx.sw, S.today, 'her'); }], ['Other', function () { startHand(sx.sw, S.today, 'other'); }]], 'three'); return;
+  }
   if (box.hidden) return;
   function link(text, fn) { box.appendChild(el('button', { type: 'button', class: 'link', style: 'margin-right:18px', on: fn }, text)); }
   function big(text, fn) { box.appendChild(el('button', { type: 'button', class: 'go big', on: fn }, text)); }
@@ -780,9 +806,10 @@ function drawTrip() {
     link('Go to it', function () { N.kids.forEach(function (x, i) { if (trip.kid.split(' and ')[0] === x.name) kid = i; }); week.home = 0; day = side = ''; redraw(); }); return;
   }
   if (started) k = T(trip.kid);
+  if (!started && HO && k.strict) { drawHand(box); return; }
   if (!started) {
     box.appendChild(el('h2', {}, 'Driving ' + k.name + '?'));
-    if (!form.kind) { options(box, [['Drop ' + k.him + ' off', function () { form.kind = 'drop'; drawTrip(); }], ['Pick ' + k.him + ' up', function () { form.kind = 'pick'; drawTrip(); }]]); link('Never mind', function () { form.open = false; drawTrip(); }); return; }
+    if (!form.kind) { options(box, [['Drop ' + k.him + ' off', function () { form.kind = 'drop'; drawTrip(); }], ['Pick ' + k.him + ' up', function () { form.kind = 'pick'; drawTrip(); }]]); if (k.strict) link('Log who drove', function () { startHand('me', S.today); }); link('Never mind', function () { form.open = false; drawTrip(); }); return; }
     if (!form.place) {
       box.appendChild(el('p', { class: 'ask' }, pick ? 'Picking ' + k.him + ' up from where?' : 'Dropping ' + k.him + ' off where?'));
       if (form.other) {
