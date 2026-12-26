@@ -130,6 +130,9 @@ label input,label select{margin-top:4px;color:var(--ink);font-size:17px}
 .evl>div{flex:1;min-width:0;overflow-wrap:anywhere}
 .evl>span,.evl>button{flex:none;max-width:42%;text-align:right}
 .evl>button:not(.link){text-align:center}
+.msg{display:block;width:88%;text-align:left;margin:6px 0 0;padding:8px 12px;border:1px solid var(--line);border-radius:14px;background:var(--bg);color:var(--ink);font:inherit;font-weight:400;overflow-wrap:anywhere;white-space:pre-line}
+.msg.mine{margin-left:12%;background:var(--card)}.msg.on{border-color:var(--go);background:var(--mark);box-shadow:inset 0 0 0 1px var(--go)}.msg.call{font-style:italic}
+.logbar{position:sticky;bottom:76px;margin-top:12px;padding:10px;border-radius:14px;background:var(--card);border:1px solid var(--go);display:grid;gap:8px}.logbar[hidden]{display:none}
 .txt{margin-top:5px;overflow-wrap:anywhere;white-space:pre-line}
 #edit{border:0;border-radius:18px;padding:18px;width:min(92vw,460px);max-height:88vh;overflow:auto;background:var(--card);color:inherit}
 #edit .form{background:none;padding:0;margin:0}
@@ -244,7 +247,7 @@ label input,label select{margin-top:4px;color:var(--ink);font-size:17px}
 
 <script>
 var $ = function (id) { return document.getElementById(id); };
-var PAGE = '5.8', NEEDS = '4.6';    // this page, and the oldest script it works with
+var PAGE = '6.0', NEEDS = '4.7';    // this page, and the oldest script it works with
 var S = null, N = null, trip = null, form = { kind: '', place: '', other: false }, day = '', side = '', tab = 'home', kid = 0, week = { home: 0, work: 0 }, both = false, WEEKS = 26, more = false, ask = '', sure = '', many = '', busy = false, times = false, noting = false, queue = load(), sending = false, toastT, link = get('li_link');
 
 function get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
@@ -504,7 +507,7 @@ var c = el('div', { class: 'next' }); c.appendChild(el('div', { class: 'soft' },
   drawRecent();
 }
 // ---- recent: calls, texts, and what went on. Kept only while the app is open.
-var REC = {}, RO = { all: false, open: {} };
+var REC = {}, RO = { all: false, open: {}, show: false, who: '', pick: {}, days: 3, note: '', sib: false };
 function recLoad(name) {
   var r = REC[name]; if (r && (r.busy || Date.now() - r.at < 3e5)) return;
   REC[name] = { busy: true, at: Date.now(), d: r && r.d }; run('recent', { kid: name }, function (d) { REC[name] = { at: Date.now(), d: d }; if (Me().name === name) drawRecent(); }, function (e) { REC[name] = { at: Date.now() - 27e4, d: r && r.d, err: clean(e) }; if (Me().name === name) drawRecent(); });
@@ -518,18 +521,23 @@ function drawRecent() {
   function ago(t) { var y = dayOf(t); return (y === S.today ? 'Today' : y === plusDays(S.today, -1) ? 'Yesterday' : dayName(y)); }
   function callWords(x) { return x.d === 'missed' ? 'You missed a call from ' + m.him : x.d === 'in' ? cap(m.he) + ' called you, ' + mins(x.s) : x.s ? 'You called ' + m.him + ', ' + mins(x.s) : 'You called ' + m.him + ', no answer'; }
   function said(x) { return (x.m || (x.p ? '' : 'No words')) + (x.p ? (x.m ? ' ' : '') + '(' + (x.p > 1 ? x.p + ' pictures' : 'picture') + ')' : ''); }
-  var items = d.items.slice(); S.trips.filter(function (t) { return t.kid.split(' and ').indexOf(name) >= 0; }).forEach(function (t) { items.push({ t: +new Date(t.done), c: 'trip', x: t }); });
+  var all = d.items, items = all.filter(function (x) { return !x.w; }); S.trips.filter(function (t) { return t.kid.split(' and ').indexOf(name) >= 0; }).forEach(function (t) { items.push({ t: +new Date(t.done), c: 'trip', x: t }); });
   var calls = items.filter(function (x) { return x.c === 'call'; }).sort(function (a, b) { return b.t - a.t; }), talked = calls.filter(function (x) { return x.d !== 'missed' && x.s; })[0], texts = items.filter(function (x) { return x.c === 'text'; }).sort(function (a, b) { return b.t - a.t; });
   if (talked) box.appendChild(el('p', {}, 'Last talked: ' + ago(talked.t).replace(/^(Today|Yesterday)/, function (w) { return w.toLowerCase(); }) + ', ' + mins(talked.s) + '.'));
   if (texts[0]) box.appendChild(el('p', {}, 'Last text: ' + ago(texts[0].t).replace(/^(Today|Yesterday)/, function (w) { return w.toLowerCase(); }) + ', ' + (texts[0].d === 'out' ? 'from you.' : 'from ' + m.him + '.')));
+  if (!RO.show) { if (d.big || d.off) box.appendChild(el('p', { class: 'soft' }, d.off ? 'Calls and texts aren\'t set up yet.' : 'New texts can\'t be read.')); box.appendChild(el('button', { type: 'button', class: 'link', 'aria-label': 'Open recent for ' + name, on: function () { RO.show = true; drawRecent(); } }, 'Open')); return; }
+  var names = d.off ? [] : [name].concat(d.with || []); if (names.indexOf(RO.who) < 0) RO.who = '';
+  if (names.length) { var ch = el('div', { class: 'three', role: 'group', 'aria-label': 'Which conversation', style: 'margin:10px 0;grid-template-columns:repeat(auto-fit,minmax(104px,1fr))' }); [''].concat(names).forEach(function (n) { ch.appendChild(el('button', { type: 'button', 'aria-pressed': RO.who === n, on: function () { RO.who = n; RO.pick = {}; RO.days = 3; RO.note = ''; RO.sib = false; drawRecent(); } }, n || 'Everything')); }); box.appendChild(ch); }
+  function shut() { box.appendChild(el('button', { type: 'button', class: 'link', style: 'display:block;margin-top:8px', on: function () { RO.show = false; RO.pick = {}; drawRecent(); box.scrollIntoView({ block: 'nearest' }); } }, 'Close')); }
   if (d.off) box.appendChild(el('p', { class: 'soft' }, 'Calls and texts show up after the script\'s next hourly run.'));
   else if (d.big) box.appendChild(el('p', { class: 'warn' }, (d.read ? 'New texts can\'t be read. ' : 'Texts aren\'t showing yet. ') + 'Your phone\'s text backup is ' + Math.round(d.big / 1e6) + ' MB, which is too big. It needs to be smaller in the backup app.'));
   else if (d.smsAt && Date.now() - d.smsAt > 26 * 36e5) box.appendChild(el('p', { class: 'warn' }, 'No text backup since ' + ago(d.smsAt) + ' at ' + t12(timeOf(d.smsAt)) + '. Check the backup app on your phone.'));
   if (d.callsAt && Date.now() - d.callsAt > 26 * 36e5) box.appendChild(el('p', { class: 'warn' }, 'No call backup since ' + ago(d.callsAt) + '.'));
   if (d.noLog) box.appendChild(el('p', { class: 'soft' }, 'The Kids Log couldn\'t be read just now.'));
+  if (RO.who) { thread(box, m, all.filter(function (x) { return (x.c === 'text' || x.c === 'call') && (RO.who === name ? !x.w : x.w === RO.who); }), dayOf, timeOf, said); shut(); return; }
   var by = {}; items.forEach(function (x) { var y = x.day || dayOf(x.t); (by[y] = by[y] || []).push(x); });
-  var days = Object.keys(by).sort().reverse(); if (!days.length) { box.appendChild(el('p', { class: 'soft' }, 'Nothing in the last 30 days.')); return; }
-  (RO.all ? days : days.slice(0, 4)).forEach(function (y) {
+  var days = Object.keys(by).sort().reverse(); if (!days.length) { box.appendChild(el('p', { class: 'soft' }, 'Nothing in the last 30 days.')); shut(); return; }
+  (RO.all ? days : days.slice(0, 2)).forEach(function (y) {
     box.appendChild(el('p', { class: 'daylabel' }, y === S.today ? 'Today' : y === plusDays(S.today, -1) ? 'Yesterday' : dayName(y)));
     var tx = by[y].filter(function (x) { return x.c === 'text'; }).sort(function (a, b) { return a.t - b.t; }), l = by[y].filter(function (x) { return x.c !== 'text'; }); if (tx.length) l.push({ c: 'texts', t: tx[tx.length - 1].t, l: tx });
     l.sort(function (a, b) { return (a.all ? 1 : 0) - (b.all ? 1 : 0) || b.t - a.t; });
@@ -546,7 +554,33 @@ function drawRecent() {
       }
     });
   });
-  if (days.length > 4) box.appendChild(el('button', { type: 'button', class: 'link', style: 'margin-top:8px', on: function () { RO.all = !RO.all; drawRecent(); } }, RO.all ? 'Show less' : 'Show the last 30 days'));
+  if (days.length > 2) box.appendChild(el('button', { type: 'button', class: 'link', style: 'margin-top:8px', on: function () { RO.all = !RO.all; drawRecent(); } }, RO.all ? 'Show less' : 'Show the last 30 days'));
+  shut();
+}
+/** One conversation, both sides. Tap what's about this kid, then log it. */
+function thread(box, m, l, dayOf, timeOf, said) {
+  var who = RO.who, by = {}; l.forEach(function (x) { var y = dayOf(x.t); (by[y] = by[y] || []).push(x); }); var days = Object.keys(by).sort().reverse();
+  function id(x) { return [x.t, x.c, x.d].join('|'); }
+  if (!l.length) { box.appendChild(el('p', { class: 'soft' }, 'Nothing with ' + who + ' in the last 30 days.')); return; }
+  box.appendChild(el('p', { class: 'hint', style: 'margin:0 0 6px' }, 'Tap the ones about ' + m.name + ' to log them. Include both sides so it reads right later.'));
+  days.slice(0, RO.days).forEach(function (y) {
+    var lst = by[y].sort(function (a, b) { return a.t - b.t; }), open = lst.filter(function (x) { return !x.l; }), full = open.length && open.every(function (x) { return RO.pick[id(x)]; });
+    var top = el('div', { class: 'top', style: 'align-items:baseline' }); top.appendChild(el('p', { class: 'daylabel' }, y === S.today ? 'Today' : y === plusDays(S.today, -1) ? 'Yesterday' : dayName(y))); if (open.length) top.appendChild(el('button', { type: 'button', class: 'link', on: function () { open.forEach(function (x) { if (full) delete RO.pick[id(x)]; else RO.pick[id(x)] = 1; }); drawRecent(); } }, full ? 'Unpick the day' : 'Pick the whole day')); box.appendChild(top);
+    lst.forEach(function (x) {
+      var on = !!RO.pick[id(x)], t = x.c === 'call' ? x.d === 'missed' ? 'Missed call' : (x.d === 'in' ? 'Called you, ' : 'You called, ') + (x.s ? mins(x.s) : 'no answer') : said(x);
+      var b = el(x.l ? 'div' : 'button', { class: 'msg' + (x.d === 'out' ? ' mine' : '') + (on ? ' on' : '') + (x.c === 'call' ? ' call' : '') }); if (!x.l) { b.type = 'button'; b.setAttribute('aria-pressed', on); b.onclick = function () { if (RO.pick[id(x)]) delete RO.pick[id(x)]; else RO.pick[id(x)] = 1; b.classList.toggle('on'); b.setAttribute('aria-pressed', !!RO.pick[id(x)]); bar(); }; }
+      b.appendChild(el('span', { class: 'soft', style: 'display:block;font-size:12px' }, (x.d === 'out' ? 'You' : x.g ? 'Group text' : who) + ', ' + t12(timeOf(x.t)) + (x.l ? '  \u2713 Logged' : ''))); b.appendChild(document.createTextNode(t)); box.appendChild(b);
+    });
+  });
+  if (days.length > RO.days) box.appendChild(el('button', { type: 'button', class: 'link', style: 'margin-top:8px', on: function () { RO.days += 4; drawRecent(); } }, 'Show older'));
+  var hold = el('div', { class: 'logbar' }); box.appendChild(hold);
+  function bar() {
+    hold.textContent = ''; var ids = Object.keys(RO.pick), n = ids.length; hold.hidden = !n; if (!n) return;
+    if (m.sib) hold.appendChild(el('button', { type: 'button', class: 'wide', 'aria-pressed': RO.sib, on: function () { RO.sib = !RO.sib; bar(); } }, RO.sib ? 'About ' + m.name + ' and ' + m.sib : 'About ' + m.sib + ' too?'));
+    var i = el('input', { type: 'text', placeholder: 'Add a note (optional)', 'aria-label': 'Note', maxlength: 1000 }); i.value = RO.note; i.oninput = function () { RO.note = i.value; }; hold.appendChild(i);
+    var g = el('div', { class: 'acts' }); hold.appendChild(g); g.appendChild(el('button', { type: 'button', class: 'go', on: function () { call('log', { who: who, ids: ids, kids: RO.sib ? [m.name, m.sib] : [m.name], note: RO.note }, this, function (s) { l.forEach(function (x) { if (RO.pick[id(x)]) x.l = 1; }); RO.pick = {}; RO.note = ''; RO.sib = false; drawRecent(); say(s.said); }); } }, 'Log ' + n + ' to the Kids Log')); g.appendChild(el('button', { type: 'button', class: 'link', on: function () { RO.pick = {}; drawRecent(); } }, 'Clear'));
+  }
+  bar();
 }
 // ---- things to ask them about
 var K9 = { all: false, sports: false, done: false, day: '', d: '', at: '', end: '' };
@@ -1093,6 +1127,28 @@ var O = { id: '', who: [], all: false, more: '' };
 function kidsOn(d) { var i = gap(S.today, d); return S.kids.filter(function (k) { return /d/i.test(k.nights.charAt(i)); }).map(function (k) { return k.name; }); }
 function list3(a) { return a.join(', ').replace(/, ([^,]*)$/, ' and $1'); }
 function outSend(o, to, b, extra) { var q = extra || {}; q.id = o.id; q.to = to; call('outing', q, b, function (s) { O.id = ''; show(s); say(s.said); }); }
+/** Leagues to look through. Nothing goes on a calendar from here until you add a game or practice. */
+function sportsList(top) {
+  var l = (S.sports || []); if (!l.length) return; var c = el('section', { id: 'sports' }); top.appendChild(c); c.appendChild(el('h2', { style: 'margin-bottom:4px' }, 'Sports sign-ups'));
+  function when(x) {
+    if (x.by && x.by < S.today) return 'Sign-up closed ' + dayName(x.by); if (x.open && x.open > S.today) return 'Sign-up opens ' + dayName(x.open) + (x.by ? ', closes ' + dayName(x.by) : '');
+    return x.by ? 'Sign up by ' + dayName(x.by) : x.from ? 'Starts ' + dayName(x.from) : 'No sign-up date posted';
+  }
+  function row(box, x) {
+    var d = el('details', { class: 'later' }), a = el('div', { class: 'acts' }); d.open = !!O['sp' + x.id]; d.ontoggle = function () { O['sp' + x.id] = d.open; };
+    var s = el('summary', {}); s.appendChild(el('b', { style: 'color:var(--ink)' }, x.n)); s.appendChild(el('span', { class: 'soft', style: 'display:block' }, x.who.map(function (n) { return n === N.who[0] ? 'You' : n; }).join(', ') + (x.at ? ' \u00b7 ' + x.at : ''))); s.appendChild(el('span', { class: 'soft', style: 'display:block' }, when(x))); d.appendChild(s);
+    [['Ages', x.ages], ['Cost', x.cost], ['Season', (x.from && x.by ? 'Starts ' + dayName(x.from) + '. ' : '') + x.season], ['Good to know', x.note]].forEach(function (y) { if (y[1]) { var p = el('p', { style: 'margin:6px 0 0' }); p.appendChild(el('span', { class: 'soft' }, y[0] + ': ')); p.appendChild(document.createTextNode(y[1])); d.appendChild(p); } });
+    if (x.seen) d.appendChild(el('p', { class: 'hint' }, 'Checked ' + dayName(x.seen) + '. Confirm on their site before you pay.'));
+    function set(st, said) { return function () { call('sport', { id: x.id, st: st }, this, function (s2) { show(s2); drawO(); say(said); }); }; }
+    if (web(x.url)) { var u = out('See their site', web(x.url)); u.className = 'btn'; a.appendChild(u); } if (x.ph) a.appendChild(el('a', { class: 'btn', href: 'tel:' + x.ph.replace(/[^\d+]/g, '') }, 'Call'));
+    if (x.st === 'Signed up') a.appendChild(el('button', { type: 'button', on: function () { go('bujo'); B.kind = 'Event'; startForm(true, S.today, x.n); } }, 'Add a game or practice')); else a.appendChild(el('button', { type: 'button', on: set('Signed up', 'Marked as signed up. Now you can add games and practices.') }, 'We signed up'));
+    if (x.st === 'New') a.appendChild(el('button', { type: 'button', on: set('Interested', 'Moved to the top.') }, 'Interested')); a.appendChild(el('button', { type: 'button', on: x.st === 'New' ? set('Skip', 'Skipped.') : set('New', 'Put back on the list.') }, x.st === 'New' ? 'Skip' : 'Put it back')); d.appendChild(a); box.appendChild(d);
+  }
+  function of(st) { return l.filter(function (x) { return x.st === st; }); }
+  c.appendChild(el('p', { class: 'hint', style: 'margin:0 0 6px' }, 'Leagues near you. Nothing here is on a calendar.'));
+  [['Signed up', 'Signed up'], ['Interested', 'Interested'], ['New', 'To look through']].forEach(function (y) { var z = of(y[0]); if (!z.length) return; c.appendChild(el('p', { class: 'daylabel' }, y[1])); z.forEach(function (x) { row(c, x); }); });
+  var sk = of('Skip'); if (sk.length) { var f = el('details', { class: 'later' }); f.appendChild(el('summary', {}, 'Skipped (' + sk.length + ')')); sk.forEach(function (x) { row(f, x); }); c.appendChild(f); }
+}
 function drawO() {
   var top = $('tab-do'); if (tab !== 'do' || !S) return; top.textContent = '';
   var soon = plusDays(S.today, 14), list = S.outings || [], all = list.filter(function (o) { return o.st !== 'skip'; }), skipped = list.filter(function (o) { return o.st === 'skip'; });
@@ -1109,6 +1165,7 @@ function drawO() {
   if (O.all || can.length > near.length) c.appendChild(el('button', { type: 'button', class: 'link', on: function () { O.all = !O.all; drawO(); } }, O.all ? 'Just the next two weeks' : 'Show all ' + can.length));
   function fold(name, title, l) { if (!l.length) return; var s = el('details', { class: 'later', style: 'margin-top:4px' }); s.open = !!O[name]; s.ontoggle = function () { O[name] = s.open; }; s.appendChild(el('summary', {}, title + ' (' + l.length + ')')); l.forEach(function (o) { outRow(s, o); }); c.appendChild(s); }
   fold('atWork', 'During your work day', work); fold('shut', 'Full or past the sign-up date', shutD); fold('skips', 'Skipped', skipped);
+  sportsList(top);
   top.appendChild(el('button', { type: 'button', class: 'wide', style: 'margin-top:14px;background:var(--card)', on: function () { startWait({}); } }, 'Add your own, like a class or meeting'));
 }
 // ---- something you asked for yourself
@@ -1539,10 +1596,13 @@ function peopleLoad() {
 function rideForm(box, a) {
   var f = el('div', { class: 'leg open' }), app = isApp(RL.by), other = RL.by === '+', known = N.drivers.filter(function (d) { return d.name === RL.by; })[0]; box.appendChild(f);
   f.appendChild(el('p', { class: 'ask', style: 'margin-top:0' }, 'Who\'s driving?'));
-  var g = el('div', { class: 'three', role: 'group', 'aria-label': 'Who\'s driving' }); N.drivers.map(function (d) { return [d.name, d.name]; }).concat([['Uber', 'Uber'], ['Lyft', 'Lyft'], ['Someone else', '+']]).forEach(function (x) { g.appendChild(el('button', { type: 'button', 'aria-pressed': RL.by === x[1], on: function () { RL.by = x[1]; RL.phone = RL.name = RL.find = ''; RL.typed = false; appts(); } }, x[0])); }); f.appendChild(g);
+  var g = el('div', { class: 'three', role: 'group', 'aria-label': 'Who\'s driving' }); N.drivers.map(function (d) { return [d.name, d.name]; }).concat([['Uber', 'Uber'], ['Lyft', 'Lyft'], ['Someone else', '+']]).forEach(function (x) { g.appendChild(el('button', { type: 'button', 'aria-pressed': RL.by === x[1], on: function () { RL.by = x[1]; RL.phone = RL.name = RL.find = ''; RL.typed = RL.add = false; appts(); } }, x[0])); }); f.appendChild(g);
   function field2(label, key, type) { var l = el('label', {}, label), i = el('input', { type: type }); i.value = RL[key]; i.oninput = function () { RL[key] = i.value; }; l.appendChild(i); f.appendChild(l); }
-  if (other || known && !known.phone) {
-    var phonePick = PPL && PPL.off && navigator.contacts && navigator.contacts.select, picked = !RL.typed && RL.phone && (!other || RL.name); peopleLoad();
+  if (!other && known && !known.phone && !RL.add) {    // his number is a shortcut, not something the ask needs
+    f.appendChild(el('p', { class: 'hint' }, 'No number saved for ' + RL.by + '. You can still ask. Your text opens ready to go, and you pick ' + RL.by + ' as who it\'s to.'));
+    f.appendChild(el('button', { type: 'button', class: 'link', on: function () { RL.add = true; RL.typed = !PPL || !!PPL.off; appts(); } }, 'Save the number so it fills in'));
+  } else if (other || known && !known.phone) {
+    var picked = !RL.typed && RL.phone && (!other || RL.name); peopleLoad();
     if (picked) { f.appendChild(el('div', { style: 'font-weight:600;margin-top:10px' }, (other ? RL.name + ', ' : '') + RL.phone)); f.appendChild(el('button', { type: 'button', class: 'link', on: function () { RL.phone = ''; if (other) RL.name = ''; appts(); } }, 'Pick someone else')); }
     else if (RL.typed) { if (other) field2('Their name', 'name', 'text'); field2('Their number (saved for next time)', 'phone', 'tel'); if (!PPL || !PPL.off) f.appendChild(el('button', { type: 'button', class: 'link', on: function () { RL.typed = false; appts(); } }, 'Look in my contacts')); }
     else {
@@ -1556,7 +1616,6 @@ function rideForm(box, a) {
         }; pi.oninput = look; look();
       } else if (PPL && PPL.off) f.appendChild(el('p', { class: 'hint' }, 'To look people up here, open the script, tap + next to Services, add People API, then deploy a new version.'));
       else f.appendChild(el('p', { class: 'hint', role: 'status' }, PPL && PPL.err ? PPL.err : 'Getting your contacts.'));
-      if (phonePick) f.appendChild(el('button', { type: 'button', class: 'wide', style: 'margin-top:8px', on: function () { navigator.contacts.select(['name', 'tel']).then(function (c) { if (!RL) return; if (!c.length || !(c[0].tel || []).length) { say('Your phone didn\'t send a number. Type it instead.'); return; } if (other) RL.name = ((c[0].name || [])[0] || '').trim(); RL.phone = c[0].tel[0]; appts(); }, function () { say('Your phone wouldn\'t open its contacts. Type it instead.'); }); } }, 'Pick from this phone'));
       f.appendChild(el('button', { type: 'button', class: 'wide', style: 'margin-top:8px', on: function () { RL.typed = true; appts(); } }, other ? 'Someone not in my contacts' : 'Type the number'));
     }
   }
