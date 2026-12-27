@@ -293,7 +293,7 @@ label input,label select{margin-top:4px;color:var(--ink);font-size:17px}
 
 <script>
 var $ = function (id) { return document.getElementById(id); };
-var PAGE = '7.5', NEEDS = '6.2';    // this page, and the oldest script it works with
+var PAGE = '7.6', NEEDS = '6.2';    // this page, and the oldest script it works with
 var S = null, N = null, trip = null, form = { kind: '', place: '', other: false }, day = '', side = '', tab = 'home', kid = 0, week = { home: 0, work: 0 }, both = false, WEEKS = 26, more = false, ask = '', sure = '', many = '', busy = false, times = false, noting = false, queue = load(), sending = false, toastT, link = get('li_link');
 
 function get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
@@ -495,15 +495,15 @@ function ymdOf(ms) { var d = new Date(ms); return d.getFullYear() + '-' + ('0' +
 function moneyNeeds() { var b = $('needMoney'); b.textContent = ''; needCard(b, 'money'); }
 /** One line on Overview: how many, and where they are. */
 function needLine(top) {
-  var n = (S.needs || []).length, ev = (S.mailEvents || []).length; if (!n && !ev) return;
+  var n = (S.needs || []).length, ev = (S.mailEvents || []).length + (S.mailStuck || []).length; if (!n && !ev) return;
   var c = el('section', { id: 'needLine' }), p = el('p', { style: 'margin:0' }), first = true; top.appendChild(c); c.appendChild(p);
   p.appendChild(document.createTextNode(n ? n + (n === 1 ? ' email needs you: ' : ' emails need you: ') : '')); AREAS.forEach(function (x) { var l = needIn(x[0]).length; if (!l) return; if (!first) p.appendChild(document.createTextNode(', ')); first = false; p.appendChild(el('button', { type: 'button', class: 'link', on: function () { go(x[2]); window.scrollTo(0, 0); } }, l + ' ' + x[1])); });
   if (ev) { if (n) p.appendChild(document.createTextNode('. ')); p.appendChild(el('button', { type: 'button', class: 'link', on: function () { go('do'); window.scrollTo(0, 0); } }, ev + (ev === 1 ? ' event' : ' events') + ' to look at')); }
 }
 /** Events found in email, whoever sent it. Keeping one puts it on Outings & Activities, not on your own calendar. */
 function mailEvents(top) {
-  var l = S.mailEvents || []; if (!l.length) return; var c = el('section', { id: 'mailEvents', class: 'need' }), few = NE.all ? l : l.slice(0, 6); top.appendChild(c); function key(e) { return e.d + '|' + e.n; }
-  c.appendChild(el('h2', { style: 'margin-bottom:4px' }, 'Events in your email')); c.appendChild(el('p', { class: 'hint', style: 'margin:0 0 6px' }, 'Keep one and it goes on Outings & Activities.'));
+  var l = S.mailEvents || [], st = S.mailStuck || []; if (!l.length && !st.length) return; var c = el('section', { id: 'mailEvents', class: 'need' }), few = NE.all ? l : l.slice(0, 6); top.appendChild(c); function key(e) { return e.d + '|' + e.n; }
+  c.appendChild(el('h2', { style: 'margin-bottom:4px' }, 'Events in your email')); c.appendChild(el('p', { class: 'hint', style: 'margin:0 0 6px' }, l.length ? 'Keep one and it goes on Outings & Activities.' : 'You flagged these, but the script couldn\'t find a date.'));
   few.forEach(function (e) {
     var k = key(e), on = NE.open === k, r = el('div', { class: 'row', style: 'align-items:flex-start' }), i = el('button', { type: 'button', class: 'nm', 'aria-expanded': String(on), 'aria-label': 'More about ' + e.n, on: function () { NE.open = on ? '' : k; drawO(); } }), b = el('button', { type: 'button', 'aria-label': 'Keep: ' + e.n }, 'Keep');
     i.appendChild(el('div', { style: 'font-weight:650' }, e.n)); i.appendChild(el('div', {}, nearDay(e.d) + (e.to ? ' to ' + dayName(e.to) : '') + (e.at ? ', ' + t12at(e.d, e.at) : ''))); if (e.l) i.appendChild(el('div', { class: 'soft' }, e.l)); b.onclick = function () { sendNeed(k, 'keep', b); }; r.appendChild(i); r.appendChild(b); c.appendChild(r);
@@ -511,6 +511,12 @@ function mailEvents(top) {
   });
   if (l.length > 6) c.appendChild(el('button', { type: 'button', class: 'link', on: function () { NE.all = !NE.all; drawO(); } }, NE.all ? 'Show less' : 'Show all ' + l.length));
   if (few.length > 1) { var x = el('button', { type: 'button', class: 'link', style: 'margin-left:' + (l.length > 6 ? '18px' : '0') }, few.length === l.length ? 'Clear these' : 'Clear these ' + few.length); x.onclick = function () { call('need', { to: 'clear', ks: few.map(key) }, x, function (s) { show(s); say(s.said); }); }; c.appendChild(x); }
+  if (st.length && l.length) c.appendChild(el('p', { class: 'hint', style: 'margin:14px 0 6px' }, 'You flagged these, but the script couldn\'t find a date.'));
+  st.forEach(function (e) {
+    var k = 'st' + e.id, on = NE.open === k, r = el('div', { class: 'row', style: 'align-items:flex-start' }), i = el('button', { type: 'button', class: 'nm', 'aria-expanded': String(on), 'aria-label': 'More about ' + e.n, on: function () { NE.open = on ? '' : k; drawO(); } });
+    i.appendChild(el('div', { style: 'font-weight:650' }, e.n)); i.appendChild(el('div', { class: 'soft' }, 'From ' + e.by)); r.appendChild(i); r.appendChild(el('button', { type: 'button', 'aria-label': 'Fill in: ' + e.n, on: function () { startWait({ name: e.n.replace(/^((re|fwd?):\s*)+/i, ''), mail: e.id }); } }, 'Fill in')); c.appendChild(r);
+    if (on) { var g = el('div', { class: 'acts', style: 'margin:0 0 12px' }), n = el('button', { type: 'button', 'aria-label': 'No event in it: ' + e.n }, 'No event in it'); g.appendChild(btnA('Open the email', S.mailBox + e.id)); n.onclick = function () { call('need', { to: 'unflag', id: e.id }, n, function (s) { NE.open = ''; show(s); say(s.said); }); }; g.appendChild(n); c.appendChild(g); }
+  });
 }
 function drawAll() {
   var top = $('tab-over'), end = plusDays(S.today, allFar ? 60 : 13), list = [], more2 = 0; if (tab !== 'over') return; top.textContent = ''; needLine(top);
