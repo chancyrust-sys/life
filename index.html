@@ -162,6 +162,7 @@ label input,label select{margin-top:4px;color:var(--ink);font-size:17px}
 .dayh{margin-bottom:6px}
 .tags{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 4px}
 .tags span{background:var(--mark);border-radius:999px;padding:3px 11px;font-size:14px;font-weight:600}
+.buy{display:flex;align-items:flex-start;border-top:1px solid var(--line)}.buy>.tick{flex:none;width:44px;min-height:48px;border:0;background:none;padding:0;display:flex;align-items:center;justify-content:flex-start}.buy>.tick span{width:24px;height:24px;border:2px solid var(--soft);border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:15px;line-height:1}.buy .nm{flex:1;min-width:0;min-height:48px;text-align:left;background:none;border:0;border-radius:0;padding:12px 0;font-weight:400;font-size:17px;color:var(--ink);overflow-wrap:anywhere}.buy .nm .soft{font-size:14px}.buy .cost{flex:none;padding:13px 0 0 10px;color:var(--soft)}.buy.got .nm>div:first-child{text-decoration:line-through;color:var(--soft)}.buy.got .tick span{background:var(--soft);color:var(--bg)}.qadd{display:flex;gap:8px;margin:10px 0 0}.qadd input{flex:1;min-width:0;margin:0}.qadd button{flex:none}
 .daylabel{font-weight:650;margin:16px 0 4px}
 .daylabel:first-child{margin-top:0}
 #toast{position:fixed;left:14px;right:14px;bottom:84px;max-width:480px;margin:auto;background:var(--ink);color:var(--bg);border-radius:12px;padding:14px 16px;display:none}
@@ -290,7 +291,7 @@ label input,label select{margin-top:4px;color:var(--ink);font-size:17px}
 
 <script>
 var $ = function (id) { return document.getElementById(id); };
-var PAGE = '7.3', NEEDS = '5.8';    // this page, and the oldest script it works with
+var PAGE = '7.4', NEEDS = '6.1';    // this page, and the oldest script it works with
 var S = null, N = null, trip = null, form = { kind: '', place: '', other: false }, day = '', side = '', tab = 'home', kid = 0, week = { home: 0, work: 0 }, both = false, WEEKS = 26, more = false, ask = '', sure = '', many = '', busy = false, times = false, noting = false, queue = load(), sending = false, toastT, link = get('li_link');
 
 function get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
@@ -1583,7 +1584,7 @@ function drawPj() {
   if (PJ.old) oldCard(top);
   if (tab === 'jobs' && PJ.p && job(PJ.p)) { jobPage(top, job(PJ.p)); return; }
   if (tab === 'jobs' && PJ.p && place(PJ.p)) { placePage(top, place(PJ.p)); return; }
-  if (PJ.f) foundCard(top); else top.appendChild(el('button', { type: 'button', class: 'go wide', id: 'foundBtn', style: 'margin-top:14px', on: function () { PJ.f = { room: '' }; drawPj(); $('fWhat').focus(); } }, 'Found something'));
+  if (PJ.f) foundCard(top); else top.appendChild(el('button', { type: 'button', class: tab === 'list' ? 'link' : 'go wide', id: 'foundBtn', style: 'margin-top:14px', on: function () { PJ.f = { room: '' }; drawPj(); $('fWhat').focus(); } }, 'Found something'));
   if (PJ.paste) pasteCard(top);
   ({ jobs: jobsPage, ups: upsPage, shop: buyPage, list: shopPage })[tab](top);
 }
@@ -1897,7 +1898,7 @@ function itemMore(box, x) {
   });
   if (toBuy(x) && x.list !== 'Upgrade') { var have = ownLike(x.n).filter(function (y) { return x.reps.indexOf(y.id) < 0; }); if (have.length) i.appendChild(el('p', { class: 'hint' }, 'You may already have: ' + have.map(whereIs).join('; ') + '.')); }
   if (web(x.url)) i.appendChild(outA('See it', web(x.url)));
-  actJ(i, [toBuy(x) ? [pk ? 'Change the pick' : 'Pick the exact one', function () { openPick(x); }, pk ? '' : 'go', (pk ? 'Change the pick for ' : 'Pick the exact one: ') + x.n] : null, toBuy(x) ? ['Prices', function () { openPrices(x); }, '', 'Prices for ' + x.n] : null, shopSwitch(x), toBuy(x) && !regular(x) ? ['Have it', function () { sendJ({ do: 'item', id: x.id, ids: idsOf(x), st: 'Have It' }, this); }, '', 'Already have it: ' + x.n] : null, toBuy(x) && x.tool ? ['Borrow it', function () { sendJ({ do: 'item', id: x.id, st: 'Borrow It' }, this); }, '', 'Borrow it: ' + x.n] : null, !toBuy(x) && regular(x) ? ['Need it again', function () { PJ.form = 'again' + x.id; PJ.ag = { need: '' }; drawPj(); }, '', 'Need it again: ' + x.n] : null, x.rows ? null : ['Change', function () { editItem(x, x.id); }, 'link', 'Change ' + x.n]]);
+  actJ(i, [toBuy(x) ? [pk ? 'Change the pick' : 'Pick the exact one', function () { openPick(x); }, pk ? '' : 'go', (pk ? 'Change the pick for ' : 'Pick the exact one: ') + x.n] : null, toBuy(x) ? ['Prices', function () { openPrices(x); }, '', 'Prices for ' + x.n] : null, shopSwitch(x), toBuy(x) && !regular(x) ? ['Have it', function () { sendJ({ do: 'item', id: x.id, ids: idsOf(x), st: 'Have It' }, this); }, '', 'Already have it: ' + x.n] : null, toBuy(x) && x.tool ? ['Borrow it', function () { sendJ({ do: 'item', id: x.id, st: 'Borrow It' }, this); }, '', 'Borrow it: ' + x.n] : null, x.st === 'Bought' && x.paid === null ? ['Add what you paid', gotIt(x), '', 'Add what you paid for ' + x.n] : null, !toBuy(x) && regular(x) ? ['Need it again', function () { PJ.form = 'again' + x.id; PJ.ag = { need: '' }; drawPj(); }, '', 'Need it again: ' + x.n] : null, x.rows ? null : ['Change', function () { editItem(x, x.id); }, 'link', 'Change ' + x.n]]);
   if (PJ.form === 'again' + x.id) againForm(i, x); priceBox(i, x);
 }
 function itemForm(box, x) {
@@ -2310,21 +2311,59 @@ function buyPage(top) {
 }
 /** Regular shopping, like soap and dog food. It has nothing to do with the house projects. Soonest first. */
 function regular(x) { return !x.jobs.length && x.list !== 'Upgrade' && x.list !== 'Project'; }
+/** Checks something off right away, then saves it. If it doesn't save, it goes back on the list and says so. */
+function checkOff(ids, on) {
+  var was = PJ.d.items.filter(function (x) { return ids.indexOf(x.id) >= 0; }); if (!was.length) return; var at = (pickOf(was[0]) || {}).where || '';
+  function as(l, f) { mergeJ({ items: l.map(function (x) { var y = {}; Object.keys(x).forEach(function (k) { y[k] = x[k]; }); return f ? f(y) : y; }) }); drawPj(); }
+  var o = { do: 'item', id: was[0].id, st: on ? 'Bought' : was[0].jobs.length ? 'Ready to Buy' : 'Researching', tap: tapNo() }; if (on) o.at = at; else o.paid = ''; if (was.length > 1) o.ids = ids;
+  as(was, function (y) { y.st = o.st; y.on = on ? S.today : ''; y.at = on ? at : ''; if (!on) y.paid = null; return y; });
+  run('proj', o, function (r) { mergeJ(r); drawPj(); }, function (e) { as(was); say('"' + was[0].n + '" didn\'t save, so it\'s back how it was. ' + clean(e)); });
+}
+/** One line on the shopping list. Tap the circle to check it off, or the name for the details. */
+function buyRow(box, x, ids) {
+  if (PJ.edit === x.id && !x.rows) { itemForm(box, x); return; }
+  var got = !toBuy(x), on = !!PJ.it[x.id], r = el('div', { class: 'buy' + (got ? ' got' : '') }), t = el('button', { type: 'button', class: 'tick', 'aria-label': (got ? 'Put back on the list: ' : 'Check off: ') + x.n, on: function () { if (!got && x.list === 'Upgrade') gotIt(x)(); else checkOff(ids || idsOf(x) || [x.id], !got); } }), b = el('button', { type: 'button', class: 'nm', 'aria-expanded': String(on), 'aria-label': 'More about ' + x.n, on: function () { openIt(x); } }), pk = pickOf(x), plan = planOf(x);
+  t.appendChild(el('span', { 'aria-hidden': 'true' }, got ? '\u2713' : '')); r.appendChild(t); b.appendChild(el('div', {}, x.n + (got ? countOf(x) : buyCount(x)))); r.appendChild(b); box.appendChild(r);
+  if (!got) { [pk ? pickLine(pk) : x.spec, [regular(x) ? '' : forWho(x), x.need ? 'Need it by ' + dayName(x.need) : ''].filter(String).join(' \u00b7 '), lower(x) ? 'Lower price found: ' + near2(lower(x).each) + (pk.pack > 1 ? ' each' : '') + (lower(x).where ? ' at ' + lower(x).where : '') : ''].forEach(function (y) { if (y) b.appendChild(el('div', { class: 'soft' }, y)); }); if (plan !== null) r.appendChild(el('span', { class: 'cost' }, about(plan))); }
+  else if (x.paid !== null) r.appendChild(el('span', { class: 'cost' }, x.paid ? near2(x.paid) : 'Free'));
+  if (on) itemMore(box, x);
+}
+/** Type it and hit enter. "Eggs x2" works. If you've bought it before, it comes back with its prices. */
+function quickAdd(c, name) {
+  PJ.qa = PJ.qa || {}; var f = el('form', { class: 'qadd' }), i = el('input', { type: 'text', maxlength: 150, placeholder: 'Add something, like eggs x2', 'aria-label': 'Add to ' + name, list: 'had' + name, autocomplete: 'off', enterkeyhint: 'done' }), b = el('button', { type: 'submit' }, 'Add'), dl = el('datalist', { id: 'had' + name }), seen = {}; i.value = PJ.qa[name] || '';
+  i.oninput = function () { PJ.qa[name] = i.value; }; i.onfocus = function () { PJ.qf = name; }; i.onblur = function () { setTimeout(function () { if (i.isConnected && PJ.qf === name) PJ.qf = ''; }, 0); };
+  PJ.d.items.forEach(function (x) { if (regular(x) && x.list === name && !toBuy(x) && !seen[x.n]) { seen[x.n] = 1; dl.appendChild(el('option', { value: x.n })); } });
+  f.onsubmit = function (e) {
+    e.preventDefault(); var y = readList(i.value)[0]; if (!y) { say('Type what you need first.'); return; } var same = PJ.d.items.filter(function (x) { return regular(x) && x.list === name && x.n.toLowerCase() === y.n.toLowerCase(); }), up = same.filter(toBuy)[0], had = same[0], o;
+    if (up && !y.qty) { i.value = PJ.qa[name] = ''; say(up.n + ' is already on the list.'); return; }
+    o = up ? { do: 'item', id: up.id, qty: y.qty, tap: tapNo() } : had ? { do: 'item', id: had.id, st: 'Researching', paid: '', plan: '', need: '', qty: y.qty || had.qty || 1, tap: tapNo() } : { do: 'item', n: y.n, qty: y.qty || 1, unit: y.unit || 'each', list: name, tap: tapNo() };
+    var typed = i.value; PJ.qa[name] = ''; i.value = ''; PJ.qf = name; b.disabled = true;
+    run('proj', o, function (r) { mergeJ(r); drawPj(); if (up) say(up.n + ': ' + y.qty + ' now.'); }, function (e) { b.disabled = false; if (!PJ.qa[name]) PJ.qa[name] = typed; drawPj(); say(y.n + ' didn\'t save. ' + clean(e)); });
+  };
+  f.appendChild(i); f.appendChild(dl); f.appendChild(b); c.appendChild(f); if (PJ.qf === name) { i.focus({ preventScroll: true }); i.setSelectionRange(i.value.length, i.value.length); }
+}
 /** One group per store, from the exact ones you picked. */
 function byStore(box, list) {
-  var g = {}; list.forEach(function (x) { var y = pickOf(x), k = y && y.where || ''; (g[k] = g[k] || []).push(x); });
-  Object.keys(g).sort(function (a, b) { return !a - !b || (a < b ? -1 : 1); }).forEach(function (k) { var t = 0; g[k].forEach(function (x) { t += planOf(x) || 0; }); box.appendChild(el('p', { class: 'daylabel' }, (k || 'Any store') + (t ? ', about ' + about(t) : ''))); g[k].forEach(function (x) { itemRow(box, x, regular(x) ? '' : forWho(x)); }); });
+  var g = {}; list.forEach(function (x) { var y = pickOf(x), k = y && y.where || ''; (g[k] = g[k] || []).push(x); }); var ks = Object.keys(g).sort(function (a, b) { return !a - !b || (a < b ? -1 : 1); });
+  ks.forEach(function (k) { var t = 0; g[k].forEach(function (x) { t += planOf(x) || 0; }); if (k || ks.length > 1) box.appendChild(el('p', { class: 'daylabel' }, (k || 'Any store') + (t ? ', about ' + about(t) : ''))); g[k].forEach(function (x) { buyRow(box, x); }); });
 }
 function shopPage(top) {
   function card(name) {
-    var all = PJ.d.items.filter(function (x) { return regular(x) && x.list === name; }), need = all.filter(toBuy).concat(name === 'Shopping' ? joined(PJ.d.items.filter(toBuy)).filter(jobsShop) : []).sort(function (a, b) { var p = a.need || '9', r = b.need || '9'; return p < r ? -1 : p > r ? 1 : a.n < b.n ? -1 : 1; }), got = all.filter(function (x) { return !toBuy(x); }).sort(function (a, b) { return a.on < b.on ? 1 : -1; }), c = el('section', { id: 'list' + name }), wk = plusDays(S.today, 7), sum = 0, no = 0, last = ''; top.appendChild(c); c.appendChild(el('h2', { style: 'margin-bottom:4px' }, name));
-    need.forEach(function (x) { var k = planOf(x); if (k === null) no++; else sum += k; }); if (!need.length) c.appendChild(el('p', { class: 'soft' }, 'Nothing on it right now.')); else if (sum) c.appendChild(el('p', { class: 'tot' }, 'About ' + near2(sum) + ' for all of it, with tax.' + (no ? ' That leaves out ' + no + ' with no price.' : '')));
-    addItem(c, { list: name }); var picked = need.some(function (x) { return (pickOf(x) || {}).where; }), so = { by: PJ.buyBy || (picked ? 'store' : 'day') }; if (need.length > 1 && picked) pickJ(c, 'Sort by', [['store', 'Store'], ['day', 'Day you need it']], so, 'by', function () { PJ.buyBy = so.by; drawPj(); }); if (so.by === 'store') byStore(c, need);
-    else need.forEach(function (x) { var g = !x.need ? 'No date' : x.need < S.today ? 'Past the day you needed it' : x.need <= wk ? 'Need this week' : 'Later'; if (g !== last && (last || g !== 'No date')) c.appendChild(el('p', { class: 'daylabel' }, g)); last = g; itemRow(c, x, regular(x) ? '' : forWho(x)); }); listTools(c, need, { list: name });
-    if (got.length) { var d = foldJ(c, 'got' + name, 'Got (' + got.length + ')'); got.forEach(function (x) { itemRow(d, x); }); }
+    var main = name === 'Shopping', all = PJ.d.items.filter(function (x) { return regular(x) && x.list === name; }), need = all.filter(toBuy).concat(main ? joined(PJ.d.items.filter(toBuy)).filter(jobsShop) : []).sort(function (a, b) { var p = a.need || '9', r = b.need || '9'; return p < r ? -1 : p > r ? 1 : a.n.toLowerCase() < b.n.toLowerCase() ? -1 : 1; }), c = el('section', { id: 'list' + name }), wk = plusDays(S.today, 7), sum = 0, no = 0, last = ''; top.appendChild(c);
+    function now(x) { return x.st === 'Bought' && x.on === S.today; } var got = all.filter(function (x) { return !toBuy(x) && !now(x); }).sort(function (a, b) { return a.on < b.on ? 1 : -1; }), off = [], by = {};
+    PJ.d.items.forEach(function (x) { if (!now(x) || !(regular(x) ? x.list === name : main)) return; var k = x.n.toLowerCase() + '|' + x.spec + '|' + (regular(x) ? x.id : ''); if (by[k]) by[k].ids.push(x.id); else off.push(by[k] = { x: x, ids: [x.id] }); }); off.sort(function (a, b) { return a.x.n.toLowerCase() < b.x.n.toLowerCase() ? -1 : 1; });
+    need.forEach(function (x) { var k = planOf(x); if (k === null) no++; else sum += k; });
+    c.appendChild(el('h2', { style: 'margin-bottom:0' }, name)); if (need.length) c.appendChild(el('p', { class: 'soft', style: 'margin:0' }, need.length + ' to get' + (sum ? ', about ' + near2(sum) + ' with tax' + (no ? ' for the ones with a price' : '') : '')));
+    if (PJ.form === 'add' + name) addItem(c, { list: name }); else { quickAdd(c, name); c.appendChild(el('button', { type: 'button', class: 'link', style: 'padding:0', on: function () { startAdd(name); PJ.add.n = (PJ.qa[name] || '').trim(); PJ.qa[name] = ''; PJ.qf = ''; drawPj(); } }, 'Add with a project, store or date')); }
+    var picked = need.some(function (x) { return (pickOf(x) || {}).where; }), so = { by: PJ.buyBy || (picked ? 'store' : 'day') };
+    if (!need.length) c.appendChild(el('p', { class: 'soft', style: 'margin:10px 0' }, off.length ? 'That\'s everything. Go home.' : 'Nothing on it right now.')); else if (so.by === 'store' && picked) byStore(c, need);
+    else need.forEach(function (x) { var g = !x.need ? 'No date' : x.need < S.today ? 'Past the day you needed it' : x.need <= wk ? 'Need this week' : 'Later'; if (g !== last && (last || g !== 'No date')) c.appendChild(el('p', { class: 'daylabel' }, g)); last = g; buyRow(c, x); });
+    if (off.length) { c.appendChild(el('p', { class: 'daylabel' }, 'Checked off today (' + off.length + ')')); off.forEach(function (y) { buyRow(c, y.x, y.ids); }); }
+    if (got.length) { var d = foldJ(c, 'got' + name, 'Bought before (' + got.length + ')'); got.forEach(function (x) { buyRow(d, x); }); }
+    var m = foldJ(c, 'more' + name, 'Sort, copy or paste'); if (need.length > 1 && picked) pickJ(m, 'Sort by', [['store', 'Store'], ['day', 'Day you need it']], so, 'by', function () { PJ.buyBy = so.by; drawPj(); }); listTools(m, need, { list: name });
   }
-  var hs = joined(PJ.d.items.filter(toBuy)).filter(function (x) { return x.jobs.length && x.jobs.map(job).some(liveJob) && !jobsShop(x); }).length; if (hs) top.appendChild(el('button', { type: 'button', class: 'link', style: 'margin-top:8px', on: function () { go('shop'); } }, 'Still hunting for ' + hs + (hs === 1 ? ' thing' : ' things') + ' for the house, on To buy'));
   card('Shopping'); otherLists().forEach(card);
+  var hs = joined(PJ.d.items.filter(toBuy)).filter(function (x) { return x.jobs.length && x.jobs.map(job).some(liveJob) && !jobsShop(x); }).length; if (hs) top.appendChild(el('button', { type: 'button', class: 'link', style: 'margin-top:8px', on: function () { go('shop'); } }, 'Still hunting for ' + hs + (hs === 1 ? ' thing' : ' things') + ' for the house, on To buy'));
 }
 /** Same thing, next time. It keeps its saved prices. */
 function againForm(box, x) {
