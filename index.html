@@ -163,6 +163,7 @@ label input,label select{margin-top:4px;color:var(--ink);font-size:17px}
 .tags{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 4px}
 .tags span{background:var(--mark);border-radius:999px;padding:3px 11px;font-size:14px;font-weight:600}
 .buy{display:flex;align-items:flex-start;border-top:1px solid var(--line)}.buy>.tick{flex:none;width:44px;min-height:48px;border:0;background:none;padding:0;display:flex;align-items:center;justify-content:flex-start}.buy>.tick span{width:24px;height:24px;border:2px solid var(--soft);border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:15px;line-height:1}.buy .nm{flex:1;min-width:0;min-height:48px;text-align:left;background:none;border:0;border-radius:0;padding:12px 0;font-weight:400;font-size:17px;color:var(--ink);overflow-wrap:anywhere}.buy .nm .soft{font-size:14px}.buy .cost{flex:none;padding:13px 0 0 10px;color:var(--soft)}.buy.got .nm>div:first-child{text-decoration:line-through;color:var(--soft)}.buy.got .tick span{background:var(--soft);color:var(--bg)}.qadd{display:flex;gap:8px;margin:10px 0 0}.qadd input{flex:1;min-width:0;margin:0}.qadd button{flex:none}
+.need .nm{flex:1;min-width:0;text-align:left;background:none;border:0;border-radius:0;padding:0;font-weight:400;color:var(--ink);overflow-wrap:anywhere}#needLine .link{display:inline;padding:0;margin:0;width:auto;min-height:0}
 .daylabel{font-weight:650;margin:16px 0 4px}
 .daylabel:first-child{margin-top:0}
 #toast{position:fixed;left:14px;right:14px;bottom:84px;max-width:480px;margin:auto;background:var(--ink);color:var(--bg);border-radius:12px;padding:14px 16px;display:none}
@@ -268,6 +269,7 @@ label input,label select{margin-top:4px;color:var(--ink);font-size:17px}
   <div id="tab-prov" hidden></div>
   <div id="tab-bujo" hidden></div>
   <div id="tab-bills" hidden>
+  <div id="needMoney"></div>
 
   <section>
     <div id="bills" class="soft">Loading.</div>
@@ -291,7 +293,7 @@ label input,label select{margin-top:4px;color:var(--ink);font-size:17px}
 
 <script>
 var $ = function (id) { return document.getElementById(id); };
-var PAGE = '7.4', NEEDS = '6.1';    // this page, and the oldest script it works with
+var PAGE = '7.5', NEEDS = '6.2';    // this page, and the oldest script it works with
 var S = null, N = null, trip = null, form = { kind: '', place: '', other: false }, day = '', side = '', tab = 'home', kid = 0, week = { home: 0, work: 0 }, both = false, WEEKS = 26, more = false, ask = '', sure = '', many = '', busy = false, times = false, noting = false, queue = load(), sending = false, toastT, link = get('li_link');
 
 function get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
@@ -472,8 +474,46 @@ function weeks5(x) {
   for (var d = x.day; d <= last; d = plusDays(d, 1)) { var wd = new Date(d + 'T12:00').getDay(); if (wd === 0 || wd === 6) { cur = null; continue; } if (cur) cur.to = d; else out.push(cur = { day: d, at: '', all: true, type: 'event', text: x.text }); }
   return out;
 }
+// ---- email that needs you
+var NE = { open: '', off: false }, AREAS = [['money', 'money', 'bills'], ['family', 'family', 'do'], ['house', 'house', 'jobs']];
+function needIn(a) { return (S.needs || []).filter(function (x) { return x.a === a; }); }
+function sendNeed(k, to, b) { call('need', { k: k, to: to }, b, function (s) { NE.open = ''; show(s); if (tab === 'jobs') drawPj(); say(s.said); }); }
+/** The emails for one section. Tap one to open it or stop seeing that kind. Done archives it. */
+function needCard(top, a) {
+  var l = needIn(a), off = a === 'money' ? Object.keys(S.needsOff || {}) : []; if (!l.length && !off.length) return;
+  var c = el('section', { class: 'need' }); top.appendChild(c);
+  if (l.length) { c.appendChild(el('h2', { style: 'margin-bottom:4px' }, 'Email that needs you')); c.appendChild(el('p', { class: 'hint', style: 'margin:0 0 6px' }, 'Done archives it.' + (a === 'money' ? ' To pay or sign in, go to their site yourself instead of using a link in the email.' : ''))); }
+  l.forEach(function (x) {
+    var on = NE.open === x.k, r = el('div', { class: 'row', style: 'align-items:flex-start' }), i = el('button', { type: 'button', class: 'nm', 'aria-expanded': String(on), 'aria-label': 'More about the email from ' + x.n, on: function () { NE.open = on ? '' : x.k; if (a === 'money') moneyNeeds(); else if (a === 'house') drawPj(); else drawO(); } }), d = el('button', { type: 'button', 'aria-label': 'Done: ' + x.n + ', ' + x.say }, 'Done');
+    if (x.t === 'ride') i.appendChild(el('div', { style: 'font-weight:650' }, x.say)); else { i.appendChild(el('div', { style: 'font-weight:650' }, x.n)); i.appendChild(el('div', { class: x.hot ? 'warn' : '' }, x.say)); }
+    i.appendChild(el('div', { class: 'soft' }, dayName(ymdOf(x.at)) + (x.c > 1 && x.t !== 'ask' ? ', ' + x.c + ' emails' : ''))); d.onclick = function () { sendNeed(x.k, 'done', d); }; r.appendChild(i); r.appendChild(d); c.appendChild(r);
+    if (on) { var g = el('div', { class: 'acts', style: 'margin:0 0 12px' }), h = el('button', { type: 'button' }, 'Stop showing these'); g.appendChild(btnA('Open the email', S.mailBox + x.id)); if (x.t === 'ride') g.appendChild(el('button', { type: 'button', on: function () { go('appts'); } }, 'Go to Appts')); h.onclick = function () { sendNeed(x.k, 'off', h); }; g.appendChild(h); c.appendChild(g); }
+  });
+  if (off.length) { var f = el('details', { class: 'later' }); f.open = NE.off; f.ontoggle = function () { NE.off = f.open; }; f.appendChild(el('summary', {}, 'Kinds you turned off (' + off.length + ')')); off.forEach(function (k) { var r = el('div', { class: 'row' }), b = el('button', { type: 'button', 'aria-label': 'Show again: ' + S.needsOff[k] }, 'Show again'); r.appendChild(el('div', {}, S.needsOff[k])); b.onclick = function () { sendNeed(k, 'show', b); }; r.appendChild(b); f.appendChild(r); }); c.appendChild(f); }
+}
+function ymdOf(ms) { var d = new Date(ms); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+function moneyNeeds() { var b = $('needMoney'); b.textContent = ''; needCard(b, 'money'); }
+/** One line on Overview: how many, and where they are. */
+function needLine(top) {
+  var n = (S.needs || []).length, ev = (S.mailEvents || []).length; if (!n && !ev) return;
+  var c = el('section', { id: 'needLine' }), p = el('p', { style: 'margin:0' }), first = true; top.appendChild(c); c.appendChild(p);
+  p.appendChild(document.createTextNode(n ? n + (n === 1 ? ' email needs you: ' : ' emails need you: ') : '')); AREAS.forEach(function (x) { var l = needIn(x[0]).length; if (!l) return; if (!first) p.appendChild(document.createTextNode(', ')); first = false; p.appendChild(el('button', { type: 'button', class: 'link', on: function () { go(x[2]); window.scrollTo(0, 0); } }, l + ' ' + x[1])); });
+  if (ev) { if (n) p.appendChild(document.createTextNode('. ')); p.appendChild(el('button', { type: 'button', class: 'link', on: function () { go('do'); window.scrollTo(0, 0); } }, ev + (ev === 1 ? ' event' : ' events') + ' to look at')); }
+}
+/** Events found in email, whoever sent it. Keeping one puts it on Outings & Activities, not on your own calendar. */
+function mailEvents(top) {
+  var l = S.mailEvents || []; if (!l.length) return; var c = el('section', { id: 'mailEvents', class: 'need' }), few = NE.all ? l : l.slice(0, 6); top.appendChild(c); function key(e) { return e.d + '|' + e.n; }
+  c.appendChild(el('h2', { style: 'margin-bottom:4px' }, 'Events in your email')); c.appendChild(el('p', { class: 'hint', style: 'margin:0 0 6px' }, 'Keep one and it goes on Outings & Activities.'));
+  few.forEach(function (e) {
+    var k = key(e), on = NE.open === k, r = el('div', { class: 'row', style: 'align-items:flex-start' }), i = el('button', { type: 'button', class: 'nm', 'aria-expanded': String(on), 'aria-label': 'More about ' + e.n, on: function () { NE.open = on ? '' : k; drawO(); } }), b = el('button', { type: 'button', 'aria-label': 'Keep: ' + e.n }, 'Keep');
+    i.appendChild(el('div', { style: 'font-weight:650' }, e.n)); i.appendChild(el('div', {}, nearDay(e.d) + (e.to ? ' to ' + dayName(e.to) : '') + (e.at ? ', ' + t12at(e.d, e.at) : ''))); if (e.l) i.appendChild(el('div', { class: 'soft' }, e.l)); b.onclick = function () { sendNeed(k, 'keep', b); }; r.appendChild(i); r.appendChild(b); c.appendChild(r);
+    if (on) { var g = el('div', { class: 'acts', style: 'margin:0 0 12px' }), n = el('button', { type: 'button', 'aria-label': 'Not for me: ' + e.n }, 'Not for me'); g.appendChild(btnA('Open the email from ' + e.by, S.mailBox + e.id)); n.onclick = function () { sendNeed(k, 'no', n); }; g.appendChild(n); c.appendChild(g); }
+  });
+  if (l.length > 6) c.appendChild(el('button', { type: 'button', class: 'link', on: function () { NE.all = !NE.all; drawO(); } }, NE.all ? 'Show less' : 'Show all ' + l.length));
+  if (few.length > 1) { var x = el('button', { type: 'button', class: 'link', style: 'margin-left:' + (l.length > 6 ? '18px' : '0') }, few.length === l.length ? 'Clear these' : 'Clear these ' + few.length); x.onclick = function () { call('need', { to: 'clear', ks: few.map(key) }, x, function (s) { show(s); say(s.said); }); }; c.appendChild(x); }
+}
 function drawAll() {
-  var top = $('tab-over'), end = plusDays(S.today, allFar ? 60 : 13), list = [], more2 = 0; if (tab !== 'over') return; top.textContent = '';
+  var top = $('tab-over'), end = plusDays(S.today, allFar ? 60 : 13), list = [], more2 = 0; if (tab !== 'over') return; top.textContent = ''; needLine(top);
   S.kids.forEach(function (k) { k.times.forEach(function (x) {
     if (!/^(event|ball|appt)$/.test(x.type) || x.far || x.pick === 'skip' || (x.to || x.day) < S.today || x.at && new Date(x.day + 'T' + (x.end || x.at)).getTime() < Date.now()) return;
     if (x.day > end) { if (x.day <= plusDays(S.today, 60)) more2++; return; }
@@ -1254,6 +1294,7 @@ function drawO() {
   var soon = plusDays(S.today, 14), list = S.outings || [], all = list.filter(function (o) { return o.st !== 'skip'; }), skipped = list.filter(function (o) { return o.st === 'skip'; });
   var waits = all.filter(function (o) { return o.st === 'asked' && !o.off; }).sort(function (a, b) { return (a.hear || '9') < (b.hear || '9') ? -1 : 1; }), plan = all.filter(function (o) { return o.st && o.st !== 'asked' || o.off; }), shutD = all.filter(function (o) { return !o.st && !o.off && (o.gone || o.due && o.due < S.today); }), ideas = all.filter(function (o) { return !o.st && !o.off && shutD.indexOf(o) < 0; }), work = ideas.filter(function (o) { return o.work; }), can = ideas.filter(function (o) { return !o.work; });
   if (WA) { waitForm(top); return; }
+  needCard(top, 'family'); mailEvents(top);
   if (waits.length) { var q = el('section', { id: 'waits' }); q.appendChild(el('h2', { style: 'margin-bottom:4px' }, 'Waiting on')); q.appendChild(el('p', { class: 'hint', style: 'margin:0 0 10px' }, 'You asked. Not on any calendar until you get it.')); waits.forEach(function (o) { outRow(q, o); }); top.appendChild(q); }
   if (plan.length) { var p = el('section', {}); p.appendChild(el('h2', { style: 'margin-bottom:4px' }, 'Booked')); plan.forEach(function (o) { outRow(p, o); }); top.appendChild(p); }
   var c = el('section', { id: 'outings' }); top.appendChild(c); c.appendChild(el('h2', { style: 'margin-bottom:4px' }, 'Things to do'));
@@ -1580,6 +1621,7 @@ function forWhat(x) { var j = x.jobs.map(job).filter(Boolean)[0]; if (j && j.up)
 // ---- the page
 function drawPj() {
   if (!inJ() || !S) return; var top = $('tab-' + tab); top.textContent = '';
+  if (tab === 'jobs' && !PJ.p) needCard(top, 'house');
   if (PJ.err || !PJ.d) { var s = el('section', {}); s.appendChild(el('h2', {}, tab === 'jobs' ? 'Projects' : tab === 'ups' ? 'Upgrades' : tab === 'list' ? 'Shopping' : 'To buy')); s.appendChild(el('p', { class: PJ.err ? 'warn' : 'soft' }, PJ.err || 'Getting them from Notion.')); if (PJ.err) s.appendChild(el('button', { type: 'button', class: 'wide', style: 'margin-top:10px', on: openJ }, 'Try again')); top.appendChild(s); return; }
   if (PJ.old) oldCard(top);
   if (tab === 'jobs' && PJ.p && job(PJ.p)) { jobPage(top, job(PJ.p)); return; }
@@ -2961,6 +3003,7 @@ function startForm(ev, d, title) { A = { inB: true, ev: ev, who: N.who[0], virtu
 
 // ---- bills
 function bills() {
+  moneyNeeds();
   var box = $('bills'); box.textContent = '';
   if (!S.bills.length) { box.appendChild(el('p', { class: 'soft', style: 'padding-bottom:12px' }, 'Nothing due in the next 5 weeks.')); return; }
   S.bills.forEach(function (b) {
