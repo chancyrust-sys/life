@@ -1502,6 +1502,8 @@ function jobsOpen() { return PJ.d.jobs.filter(function (x) { return !x.up && x.s
 /** The exact one you picked, and what all of it costs with tax. Packs are bought whole. */
 function pickOf(x) { var p = PJ.d.picks || {}, g = whole(x); return p[x.id] || (g.rows || []).map(function (y) { return p[y.id]; }).filter(Boolean)[0] || null; }
 function pickCost(x) { var y = pickOf(x); return y && y.price ? Math.round(y.each * y.pack * Math.ceil((x.qty || 1) / y.pack - .011) * (1 + PJ.d.tax) * 100) / 100 : null; }
+/** A saved price lower than the one you picked, or null. */
+function lower(x) { var y = pickOf(x), b = (x.rows || [x]).map(function (z) { return z.best; }).filter(function (n) { return n > 0; }), m = b.length ? Math.min.apply(null, b) : 0; return y && y.price && m && m < y.each - .009 ? m : null; }
 function pickLine(y) { return [y.brand, y.name, y.size, y.color, y.model ? 'Model ' + y.model : ''].filter(function (t, i, a) { return t && !(i === 0 && (a[1] || '').toLowerCase().indexOf(t.toLowerCase()) >= 0); }).join(', '); }
 function planOf(x) { if (x.plan !== null && x.plan !== undefined) return x.plan; if (!x.rows && whole(x) !== x) { var gp = planOf(whole(x)); return gp === null ? null : Math.round(gp * (x.qty || 1) / whole(x).qty * 100) / 100; } var pc = pickCost(x); if (pc !== null) return pc; var one = x.price > 0 && x.store > 0 ? Math.min(x.price, x.store) : x.price > 0 ? x.price : x.store; return one ? Math.round(one * buyQty(x) * (1 + PJ.d.tax) * 100) / 100 : x.list === 'Upgrade' && x.most ? x.most : null; }
 function planFrom(x) { return x.plan !== null && x.plan !== undefined ? 'your number' : pickCost(x) !== null ? 'the one you picked' : x.list === 'Upgrade' && !(x.price > 0) && !x.store ? 'the most you\'d pay' : x.price > 0 && !(x.store > 0 && x.store <= x.price) ? 'best price saved' + (x.from && x.from !== 'TBD' ? ', ' + x.from : '') : 'store price'; }
@@ -1860,7 +1862,7 @@ function itemRow(box, x, also) {
   b.appendChild(el('div', { style: 'font-weight:650' }, x.n + countOf(x)));
   if (toBuy(x)) { if (x.need) bits.push('Need it by ' + dayName(x.need)); bits.push(plan !== null ? 'About ' + about(plan) : 'No price yet'); }
   else bits.push(x.st === 'Bought' ? 'Got it' + (x.paid === null ? '' : x.paid ? ' for ' + near2(x.paid) : ', free') : x.st === 'Borrow It' ? 'Borrowing it' : 'Have it');
-  bits = bits.filter(String); b.appendChild(el('div', { class: 'soft' }, bits.join(' \u00b7 '))); var pk = pickOf(x); if (pk && toBuy(x)) b.appendChild(el('div', { class: 'soft' }, [pk.where, pickLine(pk)].filter(String).join(': '))); r.appendChild(b); quick(r, x); box.appendChild(r);
+  bits = bits.filter(String); b.appendChild(el('div', { class: 'soft' }, bits.join(' \u00b7 '))); var pk = pickOf(x); if (pk && toBuy(x)) b.appendChild(el('div', { class: 'soft' }, [pk.where, pickLine(pk)].filter(String).join(': '))); if (toBuy(x) && lower(x)) b.appendChild(el('div', { style: 'font-weight:650' }, 'Lower price found: ' + near2(lower(x)) + (pk.pack > 1 ? ' each' : ''))); r.appendChild(b); quick(r, x); box.appendChild(r);
   if (on) itemMore(box, x);
 }
 /** Only the lines that hold a size, like "Wall depth: 4 1/2". */
@@ -1877,7 +1879,7 @@ function itemMore(box, x) {
   var pk = pickOf(x); if (pk) {
     var pb = el('div', { class: 'chose' }); i.appendChild(pb); pb.appendChild(el('div', { style: 'font-weight:650' }, (toBuy(x) ? 'Get this one' : 'The one you picked') + (pk.where ? ' at ' + pk.where : '')));
     [['Make', pk.brand], ['Name', pk.name], ['Model', pk.model], ['Color', pk.color], ['Type or size', pk.size], ['Price', pk.price ? near2(pk.price) + (pk.pack > 1 ? ' for ' + pk.pack : '') + (pk.off ? ', less ' + Math.round(pk.off * 100) + '%' : '') : ''], ['Features', pk.feat]].forEach(function (y) { if (y[1]) pb.appendChild(el('div', { class: 'said' }, y[0] + ': ' + y[1])); });
-    if (pk.pack > 1 && (x.qty || 1) > pk.pack) pb.appendChild(el('div', {}, 'Buy ' + Math.ceil(x.qty / pk.pack - .011) + ' of them')); if (web(pk.url)) pb.appendChild(outA('See it', web(pk.url)));
+    if (pk.pack > 1 && (x.qty || 1) > pk.pack) pb.appendChild(el('div', {}, 'Buy ' + Math.ceil(x.qty / pk.pack - .011) + ' of them')); if (web(pk.url)) pb.appendChild(outA('See it', web(pk.url))); if (toBuy(x) && lower(x)) pb.appendChild(el('p', { class: 'hint' }, 'You picked one at ' + near2(pk.each) + (pk.pack > 1 ? ' each' : '') + '. Tap Prices to see the lower one, and Get this one to switch.'));
   }
   if (x.rows) {
     i.appendChild(el('div', { style: 'margin-top:8px;font-weight:650' }, 'Who needs it')); x.rows.forEach(function (y) { if (PJ.edit === y.id) { itemForm(i, y); return; } var nm = y.jobs.map(job).filter(Boolean).map(function (z) { return z.n; }).join(', '), l = el('div', { class: 'row', style: 'border:0;padding:0' }); l.appendChild(el('div', {}, fr(y.qty || 1) + (y.unit && y.unit !== 'each' ? ' ' + y.unit : '') + ' for ' + nm)); l.appendChild(el('button', { type: 'button', class: 'link', style: 'flex:none', 'aria-label': 'Change ' + y.n + ' for ' + nm, on: function () { editItem(y, y.id); } }, 'Change')); i.appendChild(l); });
