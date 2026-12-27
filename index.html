@@ -60,12 +60,12 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 button:disabled{opacity:.45;cursor:default}
 .go{background:var(--go);color:var(--go-ink);border-color:var(--go);font-weight:650}
 .wide{width:100%}
-.nights{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:14px}
+.nights{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin-top:14px}
 .nights button{background:var(--card);border:2px solid transparent;border-radius:10px;padding:8px 0 6px;text-align:center;font-size:13px;line-height:1.3;color:var(--soft);min-height:76px;display:flex;flex-direction:column;align-items:center;justify-content:flex-start}
 .nights button.me{background:var(--go);color:var(--go-ink)}
 .nights button[aria-expanded=true]{border-color:var(--ink)}
 .nights b{font-size:16px}
-.nights i{font-style:normal;font-size:12px;font-weight:650}
+.nights i{font-style:normal;font-size:11px;font-weight:650}
 .dots{display:flex;flex-wrap:wrap;justify-content:center;gap:2px;margin-top:4px}
 .dots span{width:17px;height:17px;border-radius:50%;border:1.5px solid currentColor;font-size:11px;line-height:14px;font-weight:700}
 .area{font-size:22px;margin:28px 0 0;padding-top:18px;border-top:1px solid var(--line)}
@@ -161,12 +161,32 @@ label input,label select{margin-top:4px;color:var(--ink);font-size:17px}
   .leg .link { flex:none; font-size:.86rem; padding:4px 0; min-height:36px; margin:0; }
   .leg.open { background:var(--bg); border-radius:10px; padding:10px 12px; margin:8px 0; color:inherit; }
   .apt { font-size:1.18rem; font-weight:700; line-height:1.3; }
+  /* Tablet and computer: the tabs move to the left and the long pages go two across. Phones never get here. */
+  @media (min-width:760px) {
+    body:has(#app:not([hidden])) { padding:20px 24px 60px 152px; }
+    #app { max-width:680px; }
+    #app:has(#tab-over:not([hidden])), #app:has(#tab-home:not([hidden])), #app:has(#tab-bujo:not([hidden])) { max-width:1080px; }
+    .tabs { right:auto; top:0; width:128px; border-top:0; border-right:1px solid var(--line); padding:20px 10px; }
+    .tabs div { grid-auto-flow:row; grid-auto-rows:min-content; gap:6px; }
+    .subs.six { grid-template-columns:repeat(6,1fr); }
+    .logbar { bottom:16px; }
+    #toast { left:152px; bottom:24px; }
+    #tab-home:not([hidden]), #tab-bujo:not([hidden]) { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); grid-template-rows:repeat(14,auto) 1fr; column-gap:16px; align-items:start; }
+    #tab-home>*, #tab-bujo>* { grid-column:1; }
+    #tab-home>#homeWeek, #tab-home>#nights, #tab-home>#homeHint, #tab-home>#trip, #tab-bujo>.weeks { grid-column:1 / -1; }
+    #tab-home>#big { grid-column:2; grid-row:4 / -1; }
+    #tab-home:has(>#homeHint[hidden])>#big { grid-row:3 / -1; }
+    #tab-home:has(>#trip:not([hidden]))>#big { grid-row:5 / -1; }
+    #tab-bujo>#bToday { grid-column:2; grid-row:2 / -1; }
+    #tab-over:not([hidden]) { display:grid; grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); gap:0 16px; align-items:start; }
+    #tab-over>:not(.dayc) { grid-column:1 / -1; }
+  }
 </style>
 </head>
 <body>
 <main id="answer" hidden></main>
 <main id="connect" hidden>
-  <h1>Connect this phone</h1>
+  <h1>Connect this device</h1>
   <p class="soft">Easiest way: on a device that already works, tap Copy my sign-in link at the bottom, then paste it here.</p>
   <section>
     <form id="cForm">
@@ -236,10 +256,10 @@ label input,label select{margin-top:4px;color:var(--ink);font-size:17px}
   </section>
 
   </div>
-<button type="button" class="wide go" id="install" style="margin-top:20px" hidden>Install on this phone</button>
+<button type="button" class="wide go" id="install" style="margin-top:20px" hidden>Install on this device</button>
   <p id="ver" class="soft" style="text-align:center;margin-top:16px"></p>
   <button id="copyIn" class="link" style="display:block;margin:0 auto">Copy my sign-in link</button>
-  <button id="forget" class="link" style="display:block;margin:0 auto">Disconnect this phone</button>
+  <button id="forget" class="link" style="display:block;margin:0 auto">Disconnect this device</button>
 </main>
 <dialog id="edit" aria-label="Edit an event"></dialog>
 <nav class="tabs" id="tabs" hidden><div role="tablist"></div></nav>
@@ -247,7 +267,7 @@ label input,label select{margin-top:4px;color:var(--ink);font-size:17px}
 
 <script>
 var $ = function (id) { return document.getElementById(id); };
-var PAGE = '6.3', NEEDS = '4.9';    // this page, and the oldest script it works with
+var PAGE = '6.4', NEEDS = '5.0';    // this page, and the oldest script it works with
 var S = null, N = null, trip = null, form = { kind: '', place: '', other: false }, day = '', side = '', tab = 'home', kid = 0, week = { home: 0, work: 0 }, both = false, WEEKS = 26, more = false, ask = '', sure = '', many = '', busy = false, times = false, noting = false, queue = load(), sending = false, toastT, link = get('li_link');
 
 function get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
@@ -317,7 +337,7 @@ tab = lastIn.now && SECT[lastIn.now] ? lastIn.now : 'home';
 if (tab === 'prov') tab = 'bills';
 function go(to, k) {
   var again = to === tab && (to !== 'home' || k === kid); tab = to;
-  if (to === 'home' && k !== undefined && kid !== k) { kid = k; week.home = 0; more = false; if (!trip) form = { kind: '', place: '', other: false }; times = noting = false; }
+  if (to === 'home' && k !== undefined && kid !== k) { kid = k; week.home = Math.min(0, week.home); more = false; if (!trip) form = { kind: '', place: '', other: false }; times = noting = false; }
   if (to === 'prov') { P.p = P.a = P.h = null; asking++; }
   if (to === 'bujo' && again) B.day = '';
   day = side = ''; both = false; lastIn.now = to; lastIn[SECT[to]] = to; put('li_last', lastIn);
@@ -722,7 +742,7 @@ function weekBar(which) {
   function md(d) { return new Date(d + 'T12:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' }); }
   box.textContent = '';
   var back = el('button', { type: 'button', 'aria-label': 'Earlier week', on: go(n - 1) }, '\u2039'), on = el('button', { type: 'button', 'aria-label': 'Later week', on: go(n + 1) }, '\u203a');
-  back.disabled = n === 0; on.disabled = n >= lastWeek(which);
+  back.disabled = which === 'home' ? n <= -52 || parseFloat(S.version) < 5 : n === 0; on.disabled = n >= lastWeek(which);
   mid.appendChild(el('span', {}, md(a) + ' to ' + md(b) + (b.slice(0, 4) !== S.today.slice(0, 4) ? ', ' + b.slice(0, 4) : '')));
   if (n) mid.appendChild(el('button', { type: 'button', class: 'link', on: go(0) }, 'Back to this week'));
   box.appendChild(back); box.appendChild(mid); box.appendChild(on);
@@ -734,18 +754,42 @@ function marks(d) { var l = events(d).filter(function (x) { return !/no school/i
 function drawWeek() {
   var box = $('wkList'), a = plusDays(S.today, week.home * 7), n = 0; box.textContent = ''; box.hidden = !week.home || !!day; if (box.hidden) return;
   box.appendChild(el('h2', {}, 'That week'));
-  for (var i = 0; i < 7; i++) (function (d) { var l = events(d).filter(function (x) { return x.day === d || !i; }); if (!l.length) return; n++; box.appendChild(el('p', { class: 'daylabel' }, dayName(d))); l.forEach(function (x) { timeRow(box, x, d); }); })(plusDays(a, i));
-  if (!n) box.appendChild(el('p', { class: 'soft' }, 'No events that week.'));
+  for (var i = 0; i < 7; i++) (function (d) { var gone = d < S.today, l = gone ? pastEv(d) : events(d).filter(function (x) { return x.day === d || !i; }); if (!l.length) return; n++; box.appendChild(el('p', { class: 'daylabel' }, dayName(d))); l.forEach(function (x) { if (gone) pastRow(box, x); else timeRow(box, x, d); }); })(plusDays(a, i));
+  if (!n) box.appendChild(el('p', { class: 'soft' }, week.home < 0 && !(PAST[a] || {}).days ? 'Looking that week up.' : 'No events that week.'));
+}
+/** Weeks gone by. Each night says how it's known. */
+var PAST = {}, SAID = { log: 'your Kids Log', over: 'your Overnights table', cal: 'your calendar', in: 'your check-in that night' };
+function pastDayOf(d) { var h = null; Object.keys(PAST).forEach(function (f) { (PAST[f].days || []).forEach(function (x) { if (x.d === d) h = x; }); }); return h; }
+function pastOn(d) { var x = pastDayOf(d); return x ? x.kids[Me().name] : null; }
+function pastEv(d) { var x = pastDayOf(d); return x ? x.ev.filter(function (e) { return e.k === Me().name; }) : []; }
+function pastHint() { var p = PAST[plusDays(S.today, week.home * 7)] || {}; return p.err ? p.err : !p.days ? 'Looking that week up.' : (p.gap ? p.gap + ' ' : '') + 'A ? means that night wasn\'t logged, so it\'s only what the schedule says. Tap a day to see all the kids.'; }
+function loadPast(f) {
+  if (PAST[f] && !PAST[f].err) return; PAST[f] = {};
+  run('past', { from: f }, function (r) { PAST[f] = r; strip(); drawDay(); }, function (e) { PAST[f] = { err: 'Couldn\'t load that week. Go forward and back to try again.' }; $('homeHint').textContent = PAST[f].err; });
+}
+function pastRow(box, e) { var r = el('div', { class: 'when' }), i = el('div', {}); r.appendChild(el('b', {}, e.at ? t12(e.at) : e.c === 'log' ? 'Logged' : 'All day')); i.appendChild(el('div', {}, e.t)); if (e.c === 'log') { var u = web(e.url), s = el('div', { class: 'soft' }, 'Kids Log'); if (u) { s.appendChild(document.createTextNode(', ')); var o = out('open it', u); o.style.color = 'inherit'; s.appendChild(o); } i.appendChild(s); } r.appendChild(i); box.appendChild(r); }
+function drawPast(box) {
+  var x = pastDayOf(day); if (!x) { box.appendChild(el('p', { class: 'soft' }, 'Looking that day up.')); return; }
+  box.appendChild(el('p', { class: 'ask' }, 'That night'));
+  N.kids.forEach(function (k) {
+    var y = x.kids[k.name], r = el('div', { class: 'row' }), i = el('div', {}); if (!y) return;
+    i.appendChild(el('div', { style: 'font-weight:650' }, k.name + ': ' + (y.w === 'Dad' ? 'your house' : k.his + ' mom\'s'))); i.appendChild(el('div', { class: 'soft' }, y.s ? 'From ' + SAID[y.s] : 'Not logged. That\'s only what the schedule says.')); if (y.n) i.appendChild(el('div', { class: 'soft' }, y.n));
+    if (y.odd) i.appendChild(el('div', { class: 'warn' }, SAID[y.odd].charAt(0).toUpperCase() + SAID[y.odd].slice(1) + ' says the other house.')); r.appendChild(i); box.appendChild(r);
+  });
+  var l = pastEv(day); if (l.length) { box.appendChild(el('p', { class: 'ask' }, Me().name + ' that day')); l.forEach(function (e) { pastRow(box, e); }); }
+  box.appendChild(el('p', { class: 'hint' }, 'To fix a past night, change it in Overnights in Notion.'));
 }
 function strip() {
   var k = Me();
-  tiles('nights', 'home', function (d) { var x = nightOn(d); return x ? { look: x.who === 'Dad' ? 'me' : '', main: x.who === 'Dad' ? 'Me' : 'Mom', tag: x.swap ? (k.strict ? 'Swap' : 'Changed') : '', dots: marks(d) } : { look: 'plain', main: '-', dots: marks(d) }; }); drawWeek();
+  if (week.home < 0) loadPast(plusDays(S.today, week.home * 7));
+  tiles('nights', 'home', function (d) { if (d < S.today) { var y = pastOn(d); return y ? { look: !y.s ? 'plain' : y.w === 'Dad' ? 'me' : '', main: y.w === 'Dad' ? 'Me' : 'Mom', tag: y.s ? '' : '?', dots: pastEv(d).length ? [['\u25CF', pastEv(d).map(function (e) { return e.t; }).join(', ')]] : [] } : { look: 'plain', main: '-' }; }
+    var x = nightOn(d); return x ? { look: x.who === 'Dad' ? 'me' : '', main: x.who === 'Dad' ? 'Me' : 'Mom', tag: x.swap ? (k.strict ? 'Swap' : 'Changed') : '', dots: marks(d) } : { look: 'plain', main: '-', dots: marks(d) }; }); drawWeek();
   tiles('workdays', 'work', function (d, wd) {
     var w = workOn(d), rest = wd === 0 || wd === 6;
     return { look: w === 'wfh' || w === 'home' ? 'me' : rest || w ? 'plain' : '', main: w === 'off' ? 'Off' : w === 'comp' ? 'Comp' : w ? 'WFH' : rest ? '-' : 'In', tag: markOn('oncall', d) ? 'On call' : '',
       dots: [].concat(here(d).map(function (n) { return [n.charAt(0), n + ' with you']; }), S.paydays.indexOf(d) >= 0 ? [['$', 'Payday']] : []) };
   });
-  $('homeHint').textContent = (k.strict ? 'Where ' + k.he + ' sleeps.' : 'Your usual weekends: Friday and Saturday nights.') + ' Tap a day to change it.';
+  $('homeHint').textContent = week.home < 0 ? pastHint() : (k.strict ? 'Where ' + k.he + ' sleeps.' : 'Your usual weekends: Friday and Saturday nights.') + ' Tap a day to change it.';
   $('workHint').textContent = N.kids.map(function (x) { return x.name.charAt(0); }).join(', ') + ': who sleeps at your house that night. $: payday. Tap a day to change it.';
   $('homeHint').hidden = side === 'home' && !!day; $('workHint').hidden = side === 'work' && !!day;
 }
@@ -762,6 +806,7 @@ function drawDay() {
   var k = Me(), night = nightOn(day), swap = markOn(nightKind(), day), who = night ? night.who : swap ? (/\bme\b/i.test(swap.title) ? 'Dad' : 'Mom') : '';
   var w = workOn(day), call = markOn('oncall', day), wd = new Date(day + 'T12:00').getDay(), weekend = wd === 0 || wd === 6;
   var top = el('div', { class: 'top' }); top.appendChild(el('h2', {}, dayName(day, true))); top.appendChild(el('button', { type: 'button', on: function () { openDay(''); } }, 'Close')); box.appendChild(top);
+  if (day < S.today && side === 'home') { drawPast(box); return; }
   if (sure) {
     box.appendChild(el('p', { class: 'note' }, 'That\'s part of "' + sure.mark.title + '", ' + dayName(sure.mark.from) + ' to ' + dayName(sure.mark.to) + '. Changing it clears all of those days.'));
     box.appendChild(el('div', { style: 'height:10px' }));
@@ -1317,7 +1362,7 @@ function drawB() {
   if (now && (hour < 12 || !night || D.check || B.check)) checkCard(top, D);
   if (night) topCard(top, "Tomorrow's Top 3", D.next, plan, 'next', 'What matters most tomorrow?');
   topCard(top, now ? 'Top 3' : 'Top 3 for ' + dayName(d), D.lines, d, 'top', now ? 'One can be life admin' : 'Add one');
-  var c = el('section', {}), k = known(d), mine = D.lines.filter(function (x) { return !x.top || x.status === 'Dropped'; }); c.appendChild(el('h2', { style: 'margin-bottom:4px' }, now ? 'Today' : dayName(d)));
+  var c = el('section', { id: 'bToday' }), k = known(d), mine = D.lines.filter(function (x) { return !x.top || x.status === 'Dropped'; }); c.appendChild(el('h2', { style: 'margin-bottom:4px' }, now ? 'Today' : dayName(d)));
   k.forEach(function (x) { lineRow(c, x, true); }); mine.forEach(function (x) { lineRow(c, x); }); if (!k.length && !mine.length) c.appendChild(el('p', { class: 'soft' }, 'Nothing yet.'));
   var w = el('div', { class: 'write', style: 'margin-top:12px' }), i = el('input', { id: 'bText', placeholder: 'Write a line', 'aria-label': 'Write a line', maxlength: 500 }); i.value = B.text; i.oninput = function () { B.text = i.value; };
   function add() { if (B.kind === 'Event' && d >= S.today) { startForm(true, d, i.value.trim()); return; } if (addLine(i.value, B.kind, d)) { B.text = ''; drawB(); $('bText').focus(); } }
@@ -1343,7 +1388,7 @@ function drawB() {
 var P = { list: null, find: '', p: null, a: null, h: null, kind: '', shown: false, err: '' }, asking = 0;
 function loadP() {
   P.err = ''; drawP();
-  run('providers', {}, function (r) { P.list = r.list; drawP(); }, function (e) { P.err = /doesn't have/.test(clean(e)) ? 'The script needs its update first. Paste the newest code, then deploy a new version.' : clean(e); drawP(); });
+  run('providers', {}, function (r) { P.list = r.list; P.sort = r.sort || []; P.people = r.people || []; drawP(); }, function (e) { P.err = /doesn't have/.test(clean(e)) ? 'The script needs its update first. Paste the newest code, then deploy a new version.' : clean(e); drawP(); });
 }
 /** Opening one adds a step, so the phone's back button goes up a level instead of closing the app. */
 function goP(p, a) { history.pushState({ p: p.id, a: a ? a.id : '' }, ''); openP(p, a); }
@@ -1359,8 +1404,8 @@ function loadH(start) {
     if (mine !== asking) return;
     var h = P.h || { items: [], untied: 0, more: false }, saved = {};
     h.items = h.items.concat(r.items); h.items.forEach(function (x) { if (x.log && x.mail) saved[x.mail] = 1; });
-    h.items = h.items.filter(function (x) { return x.log || !saved[x.mail]; }).sort(function (a, b) { return b.at - a.at; });
-    if (!start) { h.untied = r.untied; h.more = r.more; }
+    h.items = h.items.filter(function (x) { return x.log || x.txt || !saved[x.mail]; }).sort(function (a, b) { return b.at - a.at; });
+    if (!start) { h.untied = r.untied; h.more = r.more; h.texts = r.texts; }
     h.next = r.next; P.h = h; P.busy = false; drawP();
   }, function (e) { if (mine !== asking) return; P.busy = false; P.err = clean(e); drawP(); });
 }
@@ -1376,7 +1421,7 @@ function drawP() {
     if (P.err) { s.appendChild(el('p', { class: 'warn' }, P.err)); s.appendChild(el('button', { type: 'button', class: 'wide', style: 'margin-top:10px', on: loadP }, 'Try again')); return; }
     if (!P.list) { s.appendChild(el('p', { class: 'soft' }, 'Getting them from Notion.')); return; }
     var f = el('input', { id: 'pFind', type: 'search', placeholder: 'Find a provider or account', 'aria-label': 'Find a provider or account', autocomplete: 'off' }); f.value = P.find; f.oninput = function () { P.find = f.value; fillP(); }; s.appendChild(f);
-    s.appendChild(el('div', { id: 'pList', class: 'list', style: 'margin-top:8px' })); fillP(); return;
+    s.appendChild(el('div', { id: 'pList', class: 'list', style: 'margin-top:8px' })); fillP(); sortCard(top, s); return;
   }
   top.appendChild(el('button', { type: 'button', class: 'link', style: 'margin-top:6px', on: function () { history.back(); } }, a ? 'Back to ' + p.name : 'All providers'));
   var c = el('section', { style: 'margin-top:4px' }), dl = el('dl', { class: 'facts' }); top.appendChild(c); c.appendChild(el('h2', { style: 'margin-bottom:0;overflow-wrap:anywhere' }, a ? a.name : p.name));
@@ -1400,6 +1445,43 @@ function drawP() {
 function numberRow(dl, a) {
   if (!a.number) return;
   var d = fact(dl, 'Account number', P.shown ? a.number : 'Hidden'); d.appendChild(el('button', { type: 'button', on: function () { P.shown = !P.shown; drawP(); } }, P.shown ? 'Hide' : 'Show'));
+}
+/** Which provider: type a few letters, tap it. */
+function pickProv(box, label, done) {
+  var i = el('input', { type: 'search', placeholder: 'Which provider?', 'aria-label': label, autocomplete: 'off' }), l = el('div', { class: 'acts' }); box.appendChild(i); box.appendChild(l);
+  i.oninput = function () { var f = i.value.trim().toLowerCase(); l.textContent = ''; if (!f) return; var hit = P.list.filter(function (p) { return p.name.toLowerCase().indexOf(f) >= 0; }); hit.slice(0, 8).forEach(function (p) { l.appendChild(el('button', { type: 'button', on: function () { done(p, this); } }, p.name)); }); if (!hit.length) l.appendChild(el('p', { class: 'soft' }, 'No provider by that name in Notion yet.')); };
+  i.focus();
+}
+function numName(n) { return /^\d{10}$/.test(n) ? n.slice(0, 3) + '-' + n.slice(3, 6) + '-' + n.slice(6) : /@/.test(n) ? 'Business chat' : n; }
+function sent(q, b, then) { call('sender', q, b, function (r) { P.sort = r.sort || []; P.people = r.people || []; P.who = ''; say(r.said); then(); }); }
+/** Texts nobody has claimed. Pick the provider once and the number is remembered. */
+function sortCard(top, list) {
+  var a = P.sort || [], w = P.people || []; if (!a.length && !w.length) return;
+  var c = el('section', { id: 'sortCard' }), d = el('details', { class: 'later', style: 'margin:0' }); top.insertBefore(c, list); c.appendChild(d); d.open = !!P.sorting; d.ontoggle = function () { P.sorting = d.open; };
+  d.appendChild(el('summary', { style: 'color:inherit;font-weight:650' }, 'Texts to sort' + (a.length ? ' (' + a.length + ')' : '')));
+  function row(x, into, known) {
+    var r = el('div', { class: 'row' }), i = el('div', {}); i.appendChild(el('div', { style: 'font-weight:650' }, x.name || numName(x.num))); i.appendChild(el('div', { class: 'soft' }, (known ? '' : x.c + (x.c === 1 ? ' text, ' : ' texts, ')) + 'last one ' + new Date(x.t).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })));
+    if (x.m) i.appendChild(el('div', { class: 'txt' }, x.m)); var g = el('div', { class: 'acts' });
+    if (P.who === x.num) { pickProv(i, 'Provider for ' + (x.name || numName(x.num)), function (p, b) { sent({ num: x.num, to: p.id }, b, drawP); }); g.appendChild(el('button', { type: 'button', class: 'link', on: function () { P.who = ''; drawP(); } }, 'Never mind')); }
+    else { g.appendChild(el('button', { type: 'button', 'aria-label': 'Pick the provider for ' + (x.name || numName(x.num)), on: function () { P.who = x.num; drawP(); } }, 'Pick the provider')); g.appendChild(el('button', { type: 'button', class: 'link', 'aria-label': 'Not a provider: ' + (x.name || numName(x.num)), on: function () { sent({ num: x.num, no: 1 }, this, drawP); } }, 'Not a provider')); }
+    i.appendChild(g); r.appendChild(i); into.appendChild(r);
+  }
+  if (a.length) d.appendChild(el('p', { class: 'hint', style: 'margin:0 0 8px' }, 'Pick the provider once. The number is remembered after that.')); a.forEach(function (x) { row(x, d); });
+  if (w.length) { var e = el('details', { class: 'later' }); e.open = !!P.known; e.ontoggle = function () { P.known = e.open; }; e.appendChild(el('summary', {}, 'Is somebody in your contacts a provider?')); e.appendChild(el('p', { class: 'hint', style: 'margin:0 0 8px' }, 'Their texts aren\'t kept unless you pick one.')); w.forEach(function (x) { row(x, e, true); }); d.appendChild(e); }
+}
+/** A day of texts with one provider, both sides. */
+function provTexts(i, x) {
+  x.lines.forEach(function (y) {
+    var t = y.c === 'call' ? y.d === 'missed' ? 'Missed call' : (y.d === 'in' ? 'They called, ' : 'You called, ') + (y.s ? mins(y.s) : 'no answer') : y.m || (y.p ? '' : 'No words in the backup'); if (y.p) t += (t ? ' ' : '') + '[' + y.p + (y.p > 1 ? ' pictures' : ' picture') + ']';
+    var b = el('div', { class: 'msg' + (y.d === 'out' ? ' mine' : '') + (y.c === 'call' ? ' call' : '') }); b.appendChild(el('span', { class: 'soft', style: 'display:block;font-size:12px' }, (y.d === 'out' ? 'You' : 'Them') + ', ' + clock(y.t))); b.appendChild(document.createTextNode(t)); i.appendChild(b);
+  });
+  var g = el('div', { class: 'acts' }), keys = x.lines.map(function (y) { return y.k; }); i.appendChild(g);
+  function gone(all) { return function () { P.h.items = P.h.items.filter(function (z) { return !z.txt || (all ? z.num !== x.num : z !== x); }); P.mv = null; if (P.p && P.mvTo !== P.p.id) drawP(); else { P.h = null; loadH(0); } }; }
+  if (P.mv !== x) { g.appendChild(el('button', { type: 'button', class: 'link', on: function () { P.mv = x; P.to = null; x.open = true; drawP(); } }, 'Wrong provider?')); return; }
+  var f = el('div', { class: 'leg open' }); i.appendChild(f);
+  if (!P.to) pickProv(f, 'Move these to', function (p) { P.to = p; drawP(); });
+  else { f.appendChild(el('p', { class: 'ask', style: 'margin-top:0' }, 'Move to ' + P.to.name + ':')); var o = el('div', { class: 'acts' }); f.appendChild(o); P.mvTo = P.to.id; o.appendChild(el('button', { type: 'button', on: function () { sent({ num: x.num, to: P.to.id, keys: keys }, this, gone(false)); } }, 'Only this day')); o.appendChild(el('button', { type: 'button', on: function () { sent({ num: x.num, to: P.to.id }, this, function () { P.mv = null; P.h = null; loadH(0); }); } }, 'Every text from ' + numName(x.num))); }
+  var z = el('div', { class: 'acts' }); f.appendChild(z); z.appendChild(el('button', { type: 'button', class: 'link', on: function () { sent({ num: x.num, no: 1, keys: keys }, this, gone(false)); } }, 'Just take this day off')); z.appendChild(el('button', { type: 'button', class: 'link', on: function () { P.mv = P.to = null; drawP(); } }, 'Never mind'));
 }
 function fillP() {
   var box = $('pList'), f = P.find.trim().toLowerCase(), n = 0; if (!box || !P.list) return; box.textContent = '';
@@ -1463,7 +1545,7 @@ function outLine(box, o) {
 }
 /** Everything coming up from this provider, each event once, whichever emails it was in. */
 function provEvents(box) {
-  var l = [], seen = {}; ((P.h || {}).items || []).forEach(function (x) { if (x.log || x.gone === 'trash') return; outsOf(x).forEach(function (o) { if (seen[o.id]) return; seen[o.id] = 1; if (o.st === 'skip' || (o.to || o.day || '9') < S.today || !/^(going|asked)$/.test(o.st) && shut(o)) return; l.push(o); }); });
+  var l = [], seen = {}; ((P.h || {}).items || []).forEach(function (x) { if (x.log || x.txt || x.gone === 'trash') return; outsOf(x).forEach(function (o) { if (seen[o.id]) return; seen[o.id] = 1; if (o.st === 'skip' || (o.to || o.day || '9') < S.today || !/^(going|asked)$/.test(o.st) && shut(o)) return; l.push(o); }); });
   if (!l.length) return; l.sort(function (a, b) { return (a.day || '9') + (a.at || '') < (b.day || '9') + (b.at || '') ? -1 : 1; });
   var c = el('section', { id: 'provEv' }); c.appendChild(el('h2', { style: 'margin-bottom:4px' }, 'Events')); l.forEach(function (o) { outLine(c, o); }); box.appendChild(c);
 }
@@ -1486,10 +1568,10 @@ function tied(box, acts, x) {
 function drawH(box, p, a) {
   var h = P.h;
   if (P.err) { box.appendChild(el('p', { class: 'warn' }, P.err)); box.appendChild(el('button', { type: 'button', class: 'wide', style: 'margin-top:10px', on: function () { loadH(h && h.next || 0); } }, 'Try again')); if (!h) return; }
-  if (!h) { if (P.busy) box.appendChild(el('p', { class: 'soft' }, 'Looking through your log and email.')); return; }
-  options(box, [['All', ''], ['Log', 'log'], ['Email', 'mail']].map(function (x) { return [x[0], function () { P.kind = x[1]; drawP(); }, P.kind === x[1]]; }), 'three gap');
-  var list = h.items.filter(function (x) { return !P.kind || (P.kind === 'log') === !!x.log; });
-  if (P.kind !== 'log' && p.mail) clearRow(box, p, a);
+  if (!h) { if (P.busy) box.appendChild(el('p', { class: 'soft' }, 'Looking through your log, email and texts.')); return; }
+  options(box, [['All', ''], ['Log', 'log'], ['Email', 'mail'], ['Texts', 'txt']].map(function (x) { return [x[0], function () { P.kind = x[1]; drawP(); }, P.kind === x[1]]; }), 'four gap');
+  var list = h.items.filter(function (x) { return !P.kind || P.kind === (x.log ? 'log' : x.txt ? 'txt' : 'mail'); });
+  if (!/^(log|txt)$/.test(P.kind) && p.mail) clearRow(box, p, a);
   list.forEach(function (x) {
     if (x.gone) {
       var u = el('div', { class: 'row' }); u.appendChild(el('div', { class: 'soft' }, (x.gone === 'trash' ? 'Deleted: ' : 'Archived: ') + x.title)); if (x.wait) u.appendChild(el('button', { type: 'button', on: function () { clearTimeout(x.wait); x.wait = x.gone = null; drawP(); } }, 'Undo')); box.appendChild(u); return;
@@ -1498,7 +1580,8 @@ function drawH(box, p, a) {
     if (x.log && x.at && !x.day) bits[0] += ', ' + clock(x.at);
     if (x.dir) bits.push(x.dir); if (x.count > 1) bits.push(x.count + ' messages'); if (x.account && !a) bits.push(x.account);
     var hd = el('summary', {}), old = at && new Date(x.day ? x.day + 'T12:00' : x.at).getFullYear() !== Number(S.today.slice(0, 4)); r.open = !!x.open || P.which === x; r.ontoggle = function () { x.open = r.open; };
-    hd.appendChild(el('span', { class: 'soft' }, !at ? 'No date' : new Date(x.day ? x.day + 'T12:00' : x.at).toLocaleDateString('en-US', old ? { month: 'numeric', day: 'numeric', year: '2-digit' } : { month: 'short', day: 'numeric' }))); hd.appendChild(el('span', { class: 'ttl' }, x.title)); hd.appendChild(el('span', { class: 'soft' }, x.log ? x.type || '' : rowWord(x))); r.appendChild(hd);
+    hd.appendChild(el('span', { class: 'soft' }, !at ? 'No date' : new Date(x.day ? x.day + 'T12:00' : x.at).toLocaleDateString('en-US', old ? { month: 'numeric', day: 'numeric', year: '2-digit' } : { month: 'short', day: 'numeric' }))); hd.appendChild(el('span', { class: 'ttl' }, x.title)); hd.appendChild(el('span', { class: 'soft' }, x.log || x.txt ? x.type || '' : rowWord(x))); r.appendChild(hd);
+    if (x.txt) { i.appendChild(el('div', { class: 'soft' }, bits[0] + ', ' + (x.from ? x.from + ', ' : '') + numName(x.num))); provTexts(i, x); r.appendChild(i); box.appendChild(r); return; }
     i.appendChild(el('div', { style: 'font-weight:650' }, x.title)); i.appendChild(el('div', { class: 'soft' }, bits.join(', ')));
     if (x.who) i.appendChild(el('div', {}, 'Spoke with ' + x.who)); if (x.said) i.appendChild(el('div', { class: 'said' }, x.said));
     if (x.promised) i.appendChild(el('div', {}, 'Promised: ' + x.promised)); if (x.ref) i.appendChild(el('div', {}, 'Ref: ' + x.ref));
@@ -1521,9 +1604,10 @@ tied(i, mv, x);
   if (!list.length) box.appendChild(el('p', { class: 'soft' }, h.next ? 'None in this batch. Older email might have some.' : 'Nothing here yet.'));
   if (h.more) box.appendChild(el('p', { class: 'hint' }, 'Showing the newest 100 log entries. The rest are in Notion.'));
   if (a && h.untied) box.appendChild(el('p', { class: 'hint' }, h.untied + (h.untied === 1 ? ' log entry for ' : ' log entries for ') + p.name + (h.untied === 1 ? ' isn\'t' : ' aren\'t') + ' tied to an account. Sort ' + (h.untied === 1 ? 'it' : 'them') + ' under ' + p.name + '.'));
-  if (!p.mail) box.appendChild(el('p', { class: 'hint' }, 'No email can show until this provider has an Email Domain. Put its label on one of its emails in Gmail and the script fills that in.'));
+  if (a && h.texts) box.appendChild(el('p', { class: 'hint' }, 'Texts are under ' + p.name + ', since they don\'t say which account.'));
+  if (!p.mail && P.kind !== 'txt') box.appendChild(el('p', { class: 'hint' }, 'No email can show until this provider has an Email Domain. Put its label on one of its emails in Gmail and the script fills that in.'));
   if (P.busy) box.appendChild(el('p', { class: 'soft', style: 'margin-top:10px' }, 'Getting older email.'));
-  else if (h.next && P.kind !== 'log') box.appendChild(el('button', { type: 'button', class: 'wide', style: 'margin-top:12px', on: function () { loadH(h.next); } }, 'Show older email'));
+  else if (h.next && !/^(log|txt)$/.test(P.kind)) box.appendChild(el('button', { type: 'button', class: 'wide', style: 'margin-top:12px', on: function () { loadH(h.next); } }, 'Show older email'));
 }
 
 // ---- appointments
@@ -1920,7 +2004,7 @@ $('forget').onclick = function () {
   var b = this;
   if (J.text.trim()) { say('You have a journal entry that isn\'t saved yet. Save it or clear it first.'); return; }
   if (queue.length || bq.length) { say('Still sending your last tap. Try again in a moment.'); return; }
-  if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Tap again to disconnect'; setTimeout(function () { b.dataset.sure = ''; b.textContent = 'Disconnect this phone'; }, 4000); return; }
+  if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Tap again to disconnect'; setTimeout(function () { b.dataset.sure = ''; b.textContent = 'Disconnect this device'; }, 4000); return; }
   put('li_link', null); put('li_names', null); put('li_last', null); location.reload();
 };
 var installer = null;
