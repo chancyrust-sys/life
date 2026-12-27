@@ -34,6 +34,9 @@ p{margin:0}
 .track{display:block;position:relative;height:10px;margin-top:6px;border-radius:5px;background:var(--line)}.bar{position:absolute;top:0;height:10px;border-radius:5px}
 .bar.go,.key.go{background:var(--go)}.bar.buy,.key.buy{background:#c9821b}.bar.chk,.key.chk{background:#4f86b0}.kit .three button{padding:6px 4px;font-size:15px}.bar.wait,.key.wait{background:#8a9390}.key{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-1px}
 .ghead{display:block;width:100%;text-align:left;background:none;border:0;padding:18px 0 6px;font-weight:700;font-size:17px;color:inherit;text-decoration:underline;text-underline-offset:3px}
+div.nest{margin-left:14px;padding-left:12px;border-left:2px solid var(--line)}
+.row>button.nm{flex:1;min-width:0;min-height:44px;text-align:left;background:none;border:0;padding:0;border-radius:0;overflow-wrap:anywhere;font-weight:400;font-size:inherit}
+.chose{margin:8px 0;padding:8px 12px;border-left:3px solid var(--line)}.row.top0{align-items:flex-start}.more{padding:0 0 12px}
 .pills button{border-radius:22px;padding:6px 14px}.gp{padding:0 0 10px}.ends{display:flex;justify-content:space-between;font-size:14px}
 .site{display:inline-flex;align-items:center;min-height:44px;padding:6px 12px;border:1px solid var(--line);border-radius:10px;color:inherit;text-decoration:none;font-size:15px}
 .pline{display:flex;justify-content:space-between;gap:12px;width:100%;text-align:left;background:none;border:0;padding:10px 0;min-height:44px;color:inherit}
@@ -287,7 +290,7 @@ label input,label select{margin-top:4px;color:var(--ink);font-size:17px}
 
 <script>
 var $ = function (id) { return document.getElementById(id); };
-var PAGE = '6.9', NEEDS = '5.5';    // this page, and the oldest script it works with
+var PAGE = '7.0', NEEDS = '5.6';    // this page, and the oldest script it works with
 var S = null, N = null, trip = null, form = { kind: '', place: '', other: false }, day = '', side = '', tab = 'home', kid = 0, week = { home: 0, work: 0 }, both = false, WEEKS = 26, more = false, ask = '', sure = '', many = '', busy = false, times = false, noting = false, queue = load(), sending = false, toastT, link = get('li_link');
 
 function get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
@@ -1432,7 +1435,7 @@ function drawB() {
 }
 
 // ---- projects, upgrades and shopping lists. Everything comes from Notion; nothing here is kept on the phone.
-var PJ = { more: '', sl: {}, sop: '', shut: {}, open: '', d: null, own: null, p: '', err: '', f: null, form: '', edit: '', step: '', paste: null, old: null, fold: {} };
+var PJ = { it: {}, sub: {}, more: '', sl: {}, sop: '', shut: {}, open: '', d: null, own: null, p: '', err: '', f: null, form: '', edit: '', step: '', paste: null, old: null, fold: {} };
 function near2(n) { n = Math.round(n * 100) / 100; return '$' + n.toLocaleString('en-US', n % 1 ? { minimumFractionDigits: 2, maximumFractionDigits: 2 } : {}); }
 function about(n) { return '$' + Math.round(n).toLocaleString('en-US'); }
 function tapNo() { return 'p' + Date.now() + ('' + Math.random()).slice(2, 6); }
@@ -1445,7 +1448,7 @@ function openJ() {
 }
 /** Puts what came back where it belongs, so the whole list doesn't have to load again. */
 function mergeJ(r) {
-  if (r.all) PJ.d = r; if (r.cashSet) PJ.d.cash = r.cash;
+  if (r.all) PJ.d = r; else if (r.picks) { PJ.d.picks = PJ.d.picks || {}; Object.keys(r.picks).forEach(function (k) { PJ.d.picks[k] = r.picks[k]; }); } if (r.cashSet) PJ.d.cash = r.cash;
   if (!r.all) [['jobs', PJ.d.jobs], ['items', PJ.d.items], ['own', PJ.own || []]].forEach(function (k) { (r[k[0]] || []).forEach(function (x) { var i = k[1].map(function (y) { return y.id; }).indexOf(x.id); if (x.par === undefined && k[0] === 'jobs') x.par = x.up; if (x.st === 'Not Getting') { if (i >= 0) k[1].splice(i, 1); } else if (i >= 0) k[1][i] = x; else k[1].push(x); }); });
   if (r.gone) PJ.d.jobs = PJ.d.jobs.filter(function (x) { return r.gone.indexOf(x.id) < 0; });
   placeJ(); tidyJ();
@@ -1462,7 +1465,26 @@ function kidsOf(p) { return PJ.d.jobs.filter(function (x) { return x.pl === p.id
 /** The work in one room: each task, or the subproject itself when it has none. */
 function unitsOf(p) { var l = []; kidsOf(p).forEach(function (j) { var st = stepsOf(j); if (st.length) l = l.concat(st); else l.push(j); }); return l; }
 /** A part whose task isn't one of these projects still has to show somewhere, so it goes under Shopping. */
-function tidyJ() { PJ.d.items.forEach(function (x) { x.jobs = x.jobs.filter(job); if (!x.jobs.length && x.list === 'Project') x.list = 'Shopping'; }); }
+function tidyJ() { PJ.d.items.forEach(function (x) { x.jobs = x.jobs.filter(job); if (!x.jobs.length && x.list === 'Project') x.list = 'Shopping'; }); groupJ(); }
+/** The same thing for a few jobs is one line to buy. Each job keeps its own amount. Things that have to fit, like a door, only join up when the size matches too. */
+var FITS = /\b(door|frame|knob|threshold|sweep|window|vanity|toilet|faucet|sink|fixture|light|mirror|counter|cabinet|dishwasher|microwave|hood|patch|part|kit|boards?|glass|blinds?|curtains?)\b/i;
+function liveJob(y) { return y && y.st !== 'Complete' && y.st !== 'On Hold' && (!y.up || (job(y.up) || {}).st !== 'On Hold' && (job(y.up) || {}).st !== 'Complete'); }
+function sameKey(x) { return x.n.toLowerCase().replace(/\s+/g, ' ').trim() + '|' + (x.unit || 'each') + '|' + (x.spec || '').toLowerCase().trim(); }
+function groupJ() {
+  var by = {}; PJ.grp = {}; PJ.d.items.forEach(function (x) { if (!toBuy(x) || !x.jobs.length || x.tool || x.plan !== null && x.plan !== undefined || FITS.test(x.n) && !x.spec) return; var k = sameKey(x) + '|' + x.jobs.map(job).some(liveJob); (by[k] = by[k] || []).push(x); });
+  Object.keys(by).forEach(function (k) {
+    var l = by[k], pk = {}; l.forEach(function (x) { var y = (PJ.d.picks || {})[x.id]; if (y) pk[y.id] = 1; }); if (l.length < 2 || Object.keys(pk).length > 1) return;
+    var g = {}; Object.keys(l[0]).forEach(function (f) { g[f] = l[0][f]; }); g.rows = l; g.jobs = []; g.qty = 0; g.store = g.price = null; g.need = '';
+    l.forEach(function (x) { g.qty += x.qty || 1; x.jobs.forEach(function (y) { if (g.jobs.indexOf(y) < 0) g.jobs.push(y); }); if (x.store !== null && (g.store === null || x.store < g.store)) g.store = x.store; if (x.price > 0 && (g.price === null || x.price < g.price)) g.price = x.price; if (x.need && (!g.need || x.need < g.need)) g.need = x.need; });
+    g.qty = Math.round(g.qty * 100) / 100; l.forEach(function (x) { PJ.grp[x.id] = g; });
+  });
+}
+function whole(x) { return PJ.grp && PJ.grp[x.id] || x; }
+function joined(l) { var seen = {}; return l.map(whole).filter(function (x) { return seen[x.id] ? false : seen[x.id] = 1; }); }
+function idsOf(x) { return x.rows ? x.rows.map(function (y) { return y.id; }) : undefined; }
+/** What you'd really pick up: 1/2 a box is a box. Feet stay as they are. */
+function buyQty(x) { var n = x.qty || 1; return /ft$/.test(x.unit || '') ? n : Math.ceil(n - .011); }
+function fr(n) { var w = Math.floor(n), f = Math.round((n - w) * 100), t = { 25: '1/4', 33: '1/3', 34: '1/3', 50: '1/2', 66: '2/3', 67: '2/3', 75: '3/4' }[f]; return t ? (w ? w + ' ' : '') + t : String(n); }
 function sendJ(q, b, ok) {
   q.tap = q.tap || tapNo(); var o = q;
   if (q.reps === '+') { if (!(q.repN || '').trim()) { say('Say what it replaces first.'); return; } o = {}; Object.keys(q).forEach(function (k) { if (k !== 'reps') o[k] = q[k]; }); o.repNew = q.repN; }
@@ -1477,8 +1499,12 @@ function partsOf(j) { var ids = [j.id].concat(stepsOf(j).map(function (x) { retu
 function toBuy(x) { return x.st === 'Researching' || x.st === 'Ready to Buy'; }
 function jobsOpen() { return PJ.d.jobs.filter(function (x) { return !x.up && x.st !== 'Complete'; }); }
 /** What you plan to spend on all of it, with tax: your own number, then the best price saved, then the store's. */
-function planOf(x) { if (x.plan !== null && x.plan !== undefined) return x.plan; var one = x.price > 0 && x.store > 0 ? Math.min(x.price, x.store) : x.price > 0 ? x.price : x.store; return one ? Math.round(one * (x.qty || 1) * (1 + PJ.d.tax) * 100) / 100 : x.list === 'Upgrade' && x.most ? x.most : null; }
-function planFrom(x) { return x.plan !== null && x.plan !== undefined ? 'your number' : x.list === 'Upgrade' && !(x.price > 0) && !x.store ? 'the most you\'d pay' : x.price > 0 && !(x.store > 0 && x.store <= x.price) ? 'best price saved' + (x.from && x.from !== 'TBD' ? ', ' + x.from : '') : 'store price'; }
+/** The exact one you picked, and what all of it costs with tax. Packs are bought whole. */
+function pickOf(x) { var p = PJ.d.picks || {}, g = whole(x); return p[x.id] || (g.rows || []).map(function (y) { return p[y.id]; }).filter(Boolean)[0] || null; }
+function pickCost(x) { var y = pickOf(x); return y && y.price ? Math.round(y.each * y.pack * Math.ceil((x.qty || 1) / y.pack - .011) * (1 + PJ.d.tax) * 100) / 100 : null; }
+function pickLine(y) { return [y.brand, y.name, y.size, y.color, y.model ? 'Model ' + y.model : ''].filter(function (t, i, a) { return t && !(i === 0 && (a[1] || '').toLowerCase().indexOf(t.toLowerCase()) >= 0); }).join(', '); }
+function planOf(x) { if (x.plan !== null && x.plan !== undefined) return x.plan; if (!x.rows && whole(x) !== x) { var gp = planOf(whole(x)); return gp === null ? null : Math.round(gp * (x.qty || 1) / whole(x).qty * 100) / 100; } var pc = pickCost(x); if (pc !== null) return pc; var one = x.price > 0 && x.store > 0 ? Math.min(x.price, x.store) : x.price > 0 ? x.price : x.store; return one ? Math.round(one * buyQty(x) * (1 + PJ.d.tax) * 100) / 100 : x.list === 'Upgrade' && x.most ? x.most : null; }
+function planFrom(x) { return x.plan !== null && x.plan !== undefined ? 'your number' : pickCost(x) !== null ? 'the one you picked' : x.list === 'Upgrade' && !(x.price > 0) && !x.store ? 'the most you\'d pay' : x.price > 0 && !(x.store > 0 && x.store <= x.price) ? 'best price saved' + (x.from && x.from !== 'TBD' ? ', ' + x.from : '') : 'store price'; }
 function howClose(x) { var d = Math.round((x.plan - x.paid) * 100) / 100; return d > 0 ? near2(d) + ' under' : d < 0 ? near2(-d) + ' over' : 'right on'; }
 /** What it should cost, what it has cost, and what's still missing from the math. */
 function sums(j) {
@@ -1535,6 +1561,10 @@ var SMALL = /^(a|an|the|and|or|for|of|to|in|on|with|w|new|used|old|nice|good|bed
 function wordsJ(t) { return String(t || '').toLowerCase().replace(/[^a-z0-9\/]+/g, ' ').trim().split(' ').filter(function (w) { return w.length > 1 && !SMALL.test(w); }).map(function (w) { return w.length > 3 ? w.replace(/ies$/, 'y').replace(/(sh|ch|x|ss)es$/, '$1').replace(/([^s])s$/, '$1') : w; }); }
 var SAME = [['couch', 'sofa', 'loveseat', 'sectional'], ['fridge', 'refrigerator'], ['tv', 'television'], ['stove', 'range', 'oven'], ['ac', 'conditioner'], ['drywall', 'sheetrock']];
 function kin(a, b) { return a === b || SAME.some(function (g) { return g.indexOf(a) >= 0 && g.indexOf(b) >= 0; }); }
+/** The word that says what it is: "50 amp double-pole breaker" is a breaker, "Vanity with sink" is a vanity. */
+function headJ(n) { var w = wordsJ(String(n).split(/,|\(| \/ | with | for | or /i)[0]); return w[w.length - 1] || ''; }
+/** Something you own only counts when it's the same kind of thing. */
+function ownLike(n) { var h = headJ(n); return !PJ.own || !h ? [] : likeJ(n, PJ.own.filter(function (y) { return wordsJ(y.n).some(function (w) { return kin(w, h); }); })); }
 function likeJ(t, list) {
   var a = wordsJ(t); if (!a.length) return [];
   return list.map(function (x) { var b = wordsJ(x.n), n = a.filter(function (w) { return b.some(function (v) { return kin(w, v); }); }).length; return [n / Math.min(a.length, b.length || 1), n, x]; })
@@ -1626,7 +1656,7 @@ function stepNo(x, seen) {
   seen = seen || {}; if (seen[x.id]) return 1; seen[x.id] = 1; var p = parent2(x), l = (x.after || []).concat(p ? p.after || [] : []).map(job).filter(function (y) { return y && !isOver(y); });
   var n = 1; l.forEach(function (y) { var st = stepsOf(y).filter(function (z) { return !isOver(z); }); (st.length ? st : [y]).forEach(function (z) { if (z.id !== x.id) n = Math.max(n, 1 + stepNo(z, Object.assign({}, seen))); }); }); return n;
 }
-function stateOf(x) { var h = held(x), p = parent2(x), up = p ? held(p).after : []; if (h.after.length || up.length || h.wait) return ['wait', h.after.length || up.length ? 'After: ' + names3(h.after.concat(up)) : 'Waiting on: ' + h.wait]; if (h.need.length) return ['buy', 'To buy: ' + names3(h.need)]; if (h.hire) return ['wait', 'Needs hired out']; if (onHold(x)) return ['wait', 'On hold']; if (askKit(x)) return ['chk', 'Do you have what it needs?']; return ['go', 'Ready to do']; }
+function stateOf(x) { var h = held(x), p = parent2(x), up = p ? held(p).after : []; if (h.after.length || up.length || h.wait) return ['wait', h.after.length || up.length ? 'After: ' + names3(h.after.concat(up)) : 'Waiting on: ' + h.wait]; if (h.need.length) return ['buy', 'To buy: ' + names3(h.need)]; if (h.lend.length) return ['buy', 'To borrow: ' + names3(h.lend)]; if (h.hire) return ['wait', 'Needs hired out']; if (onHold(x)) return ['wait', 'On hold']; if (askKit(x)) return ['chk', 'Do you have what it needs?']; return ['go', 'Ready to do']; }
 /** There's a usual list for it and you haven't said what you have. */
 function askKit(x) { var j = parent2(x) || x; return !!ownKit(j, x) && !PJ.shut[x.id + 'kit'] && !partsOf(j).some(function (y) { return j === x || y.jobs.indexOf(x.id) >= 0; }); }
 function placePage(top, p) {
@@ -1648,11 +1678,14 @@ function placePage(top, p) {
     if (askKit(x) && !PJ.form) kitOpen(x.id);
     taskCard(d, j, x); if (!/^(kit|add|task|steps|note|drop)/.test(PJ.form)) { daysFor(d, j, x); actJ(d, [['Open ' + (j === x ? 'it' : short(j.n, p)), function () { goJob(j.id); }, 'link']]); }
   }
-  kids.filter(function (j) { return j.st !== 'Complete'; }).sort(function (a, b) { return !!stepsOf(b).length - !!stepsOf(a).length; }).forEach(function (j, i, l) {
-    var st = inOrder(stepsOf(j)).filter(function (x) { return x.st !== 'Complete'; }); if (!stepsOf(j).length) { if (i && stepsOf(l[i - 1]).length) c.appendChild(el('p', { class: 'daylabel' }, 'Everything else')); line(c, j, j); return; }
-    var hd = el('button', { type: 'button', class: 'ghead', on: function () { goJob(j.id); } }, short(j.n, p) + (j.st === 'On Hold' ? ' (on hold)' : '')); c.appendChild(hd); if (!st.length) c.appendChild(el('p', { class: 'soft' }, 'Every task is done. Open it to finish it.')); st.forEach(function (x) { line(c, x, j); });
+  kids.filter(function (j) { return j.st !== 'Complete'; }).forEach(function (j) {
+    var all = inOrder(stepsOf(j)), st = all.filter(function (x) { return x.st !== 'Complete'; }); if (!all.length) { line(c, j, j); return; }
+    var on = !!PJ.sub[j.id] || st.some(function (x) { return PJ.open === x.id; }), nx = st.filter(function (x) { return !held(x).on && !onHold(x); })[0], hot = st.some(function (x) { return x.pr === 1; });
+    var hd = el('button', { type: 'button', class: 'gan', 'aria-expanded': String(on), on: function () { PJ.sub[j.id] = !on; if (on) PJ.open = ''; drawPj(); } }); hd.appendChild(el('span', { class: 'gn' }, (on ? '\u25be ' : '\u25b8 ') + short(j.n, p) + (hot ? ' (urgent)' : ''))); hd.appendChild(el('span', { class: 'gs' }, (all.length - st.length) + ' of ' + all.length + ' subtasks done' + (!st.length ? '' : j.st === 'On Hold' ? ' \u00b7 On hold' : nx ? ' \u00b7 Next: ' + short(nx.n, p) : ' \u00b7 ' + stateOf(st[0])[1]))); c.appendChild(hd); if (!on) return;
+    var nb = el('div', { class: 'nest' }); c.appendChild(nb); if (!st.length) nb.appendChild(el('p', { class: 'soft' }, 'Every subtask is done. Open it to finish it.')); st.forEach(function (x) { line(nb, x, j); }); if (!st.some(function (x) { return PJ.open === x.id; })) actJ(nb, [['Open ' + short(j.n, p), function () { goJob(j.id); }, 'link']]);
   });
-  addJob(c, p);
+  var up = PJ.d.items.filter(function (x) { return !x.jobs.length && x.room && p.rooms.indexOf(x.room) >= 0 && x.st !== 'Bought'; }); if (up.length) { c.appendChild(el('p', { class: 'daylabel' }, 'Furniture and upgrades')); up.forEach(function (x) { itemRow(c, x); }); }
+  addJob(c, p); if (PJ.form !== 'job') addItem(c, { list: 'Upgrade', room: p.rooms[0] || '' });
   var over = u.filter(isOver); if (over.length) { var od = foldJ(c, 'over' + p.id, 'Done (' + over.length + ')'); over.forEach(function (x) { od.appendChild(el('p', { class: 'soft' }, '\u2715 ' + short(x.n, p))); }); }
   if (web(p.link)) { var lp = el('p', { style: 'margin-top:12px' }); lp.appendChild(outA('Open in Notion', web(p.link))); c.appendChild(lp); }
 }
@@ -1674,13 +1707,13 @@ function kindTree(c, sd) {
 }
 function addJob(c, p) {
   if (PJ.form === 'job') {
-    var f = el('div', { class: 'form', style: 'margin-top:12px' }), q = PJ.new = PJ.new || { pr: '3', rooms: p ? p.rooms.slice() : [], tap: tapNo() }; fieldJ(f, 'What needs done?', q, 'n', { maxlength: 150 }); var t = el('div', { class: 'two' }); f.appendChild(t); pickJ(t, 'How urgent?', [['1', 'Urgent'], ['2', 'High'], ['3', 'Medium'], ['4', 'Low']], q, 'pr'); if (!p) { roomsPick(f, q); f.appendChild(el('p', { class: 'hint' }, 'Each room you pick gets its own.')); } pickJ(f, 'How big is it?', [['', 'One task'], ['sub', 'A few tasks (subproject)']], q, 'size', function () { auto(); }); var ap = el('div', { id: 'autoPlan' }); f.appendChild(ap); f.querySelector('input').addEventListener('input', auto);
-    function auto() { ap.textContent = ''; var pl = q.size ? subFor(q.n) : planFor(q.n), w = q.size ? 'tasks' : 'steps'; if (!pl) return; ap.appendChild(el('button', { type: 'button', class: 'wide', style: 'margin-top:8px', 'aria-pressed': String(!q.bare), on: function () { q.bare = !q.bare; auto(); } }, (q.bare ? '' : '\u2713 ') + 'Add the usual ' + w + ' (' + pl[1].length + ')')); if (!q.bare) ap.appendChild(el('p', { class: 'hint' }, pl[1].join(', ') + '.')); }
+    var f = el('div', { class: 'form', style: 'margin-top:12px' }), q = PJ.new = PJ.new || { pr: '3', rooms: p ? p.rooms.slice() : [], tap: tapNo() }; fieldJ(f, 'What needs done?', q, 'n', { maxlength: 150 }); var t = el('div', { class: 'two' }); f.appendChild(t); pickJ(t, 'How urgent?', [['1', 'Urgent'], ['2', 'High'], ['3', 'Medium'], ['4', 'Low']], q, 'pr'); if (!p) { roomsPick(f, q); f.appendChild(el('p', { class: 'hint' }, 'Each room you pick gets its own.')); } pickJ(f, 'How big is it?', [['', 'Just steps'], ['sub', 'It has subtasks, each with its own steps']], q, 'size', function () { auto(); }); var ap = el('div', { id: 'autoPlan' }); f.appendChild(ap); f.querySelector('input').addEventListener('input', auto);
+    function auto() { ap.textContent = ''; var pl = q.size ? subFor(q.n) : planFor(q.n), w = q.size ? 'subtasks' : 'steps'; if (!pl) return; ap.appendChild(el('button', { type: 'button', class: 'wide', style: 'margin-top:8px', 'aria-pressed': String(!q.bare), on: function () { q.bare = !q.bare; auto(); } }, (q.bare ? '' : '\u2713 ') + 'Add the usual ' + w + ' (' + pl[1].length + ')')); if (!q.bare) ap.appendChild(el('p', { class: 'hint' }, pl[1].join(', ') + '.')); }
     actJ(f, [['Add it', function () { if (!(q.n || '').trim()) { say('Say what needs done first.'); return; } var o = { do: 'job', n: q.n, pr: Number(q.pr), rooms: q.rooms, tap: q.tap }, pl = q.bare ? null : q.size ? subFor(q.n) : planFor(q.n); if (q.size) o.sub = true; else if (pl) { o.steps = pl[1]; pl = null; } sendJ(o, this, function (r) {
       PJ.new = null; PJ.form = ''; if (r.all) return; var ids = r.jobs.filter(function (x) { return x.type !== 'Project'; }).map(function (x) { return x.id; }); if (!ids.length) return;
       if (ids.length === 1) { history.pushState({ job: ids[0] }, ''); PJ.p = ids[0]; } if (!pl) return; PJ.shut[ids[0] + 'plan'] = 1; PJ.form = 'wait';
       function done() { if (PJ.form === 'wait') PJ.form = ''; drawPj(); }
-      (function next(i) { if (i >= ids.length) { done(); say('The usual tasks are in. Check that they fit.'); return; } setTimeout(function () { say('Adding the usual tasks' + (ids.length > 1 ? ', room ' + (i + 1) + ' of ' + ids.length : '') + '. This takes a bit.'); run('proj', { do: 'plan', job: ids[i], rows: pl[1], tap: tapNo() }, function (z) { mergeJ(z); next(i + 1); }, function (e) { done(); say('The usual tasks didn\'t all save. ' + clean(e)); }); }, 50); })(0);
+      (function next(i) { if (i >= ids.length) { done(); say('The usual subtasks are in. Check that they fit.'); return; } setTimeout(function () { say('Adding the usual subtasks' + (ids.length > 1 ? ', room ' + (i + 1) + ' of ' + ids.length : '') + '. This takes a bit.'); run('proj', { do: 'plan', job: ids[i], rows: pl[1], tap: tapNo() }, function (z) { mergeJ(z); next(i + 1); }, function (e) { done(); say('The usual subtasks didn\'t all save. ' + clean(e)); }); }, 50); })(0);
     }); }, 'go'], ['Never mind', function () { PJ.form = ''; PJ.new = null; drawPj(); }]]); c.appendChild(f); auto();
   } else c.appendChild(el('button', { type: 'button', class: 'wide', style: 'margin-top:12px', on: function () { PJ.form = 'job'; drawPj(); } }, p ? 'Add something to this room' : 'Add a project'));
 }
@@ -1704,11 +1737,11 @@ function jobsPage(top) {
 
 /** What's keeping a task or project from being done: something else first, or something still to buy. */
 function held(x) {
-  var mine = PJ.d.items.filter(function (y) { return toBuy(y) && y.jobs.indexOf(x.id) >= 0; }), h = { after: (x.after || []).map(job).filter(function (y) { return y && y.st !== 'Complete'; }), parts: mine.filter(function (y) { return !y.tool; }), tools: mine.filter(function (y) { return y.tool; }), hire: x.hire, wait: x.wait, pro: x.pro };
-  h.need = mine; h.on = !!(h.after.length || mine.length || h.hire || h.wait); return h;
+  var mine = PJ.d.items.filter(function (y) { return toBuy(y) && y.jobs.indexOf(x.id) >= 0; }), h = { after: (x.after || []).map(job).filter(function (y) { return y && y.st !== 'Complete'; }), parts: mine.filter(function (y) { return !y.tool; }), tools: mine.filter(function (y) { return y.tool; }), lend: PJ.d.items.filter(function (y) { return y.st === 'Borrow It' && y.jobs.indexOf(x.id) >= 0; }), hire: x.hire, wait: x.wait, pro: x.pro };
+  h.need = mine; h.lack = mine.concat(h.lend); h.on = !!(h.after.length || h.lack.length || h.hire || h.wait); return h;
 }
 function names3(l) { return l.slice(0, 3).map(function (y) { return y.n; }).join(', ') + (l.length > 3 ? ' and ' + (l.length - 3) + ' more' : ''); }
-function heldLines(h) { return [h.after.length ? 'Do first: ' + names3(h.after) : '', h.parts.length ? 'Parts to buy: ' + names3(h.parts) : '', h.tools.length ? 'Tools to get: ' + names3(h.tools) : '', h.hire ? (h.wait ? 'Hired out' : 'Needs hired out') + (h.pro ? ', about ' + near2(h.pro) : '') : '', h.wait ? 'Waiting on: ' + h.wait : ''].filter(String); }
+function heldLines(h) { return [h.after.length ? 'Do first: ' + names3(h.after) : '', h.parts.length ? 'Parts to buy: ' + names3(h.parts) : '', h.tools.length ? 'Tools to get: ' + names3(h.tools) : '', h.lend.length ? 'Tools to borrow: ' + names3(h.lend) : '', h.hire ? (h.wait ? 'Hired out' : 'Needs hired out') + (h.pro ? ', about ' + near2(h.pro) : '') : '', h.wait ? 'Waiting on: ' + h.wait : ''].filter(String); }
 function heldText(h) { return heldLines(h).join('. '); }
 /** Tasks in the order they were added, except one never comes before what it waits on. */
 function inOrder(l) {
@@ -1716,15 +1749,15 @@ function inOrder(l) {
   function put(x) { if (seen[x.id]) return; seen[x.id] = 1; (x.after || []).forEach(function (id) { var y = l.filter(function (z) { return z.id === id; })[0]; if (y) put(y); }); out.push(x); }
   l.forEach(put); return out;
 }
-function countOf(x) { return x.qty && (x.qty !== 1 || x.unit && x.unit !== 'each') ? ' (' + x.qty + (x.unit && x.unit !== 'each' ? ' ' + x.unit : '') + ')' : ''; }
-function gotIt(x) { return function () { PJ.f = { id: x.id, what: x.n, room: x.room, price: '', keep: x.list === 'Upgrade', row: true }; PJ.paste = null; drawPj(); window.scrollTo(0, 0); $('fPrice').focus(); }; }
+function countOf(x) { return x.qty && (x.qty !== 1 || x.unit && x.unit !== 'each') ? ' (' + (x.rows ? buyQty(x) : fr(x.qty)) + (x.unit && x.unit !== 'each' ? ' ' + x.unit : '') + ')' : ''; }
+function gotIt(x) { return function () { PJ.f = { id: x.id, what: x.n, where: (pickOf(x) || {}).where || '', room: x.room, price: '', keep: x.list === 'Upgrade', row: true }; PJ.paste = null; drawPj(); window.scrollTo(0, 0); $('fPrice').focus(); }; }
 function editItem(x, key) { PJ.edit = key; PJ.ed = { kind: x.tool ? 'tool' : '', need: x.need, plan: x.plan, at: x.at, n: x.n, qty: x.qty, unit: x.unit || 'each', store: x.store, spec: x.spec, most: x.most, old: x.old, room: x.room, reps: x.reps[0] || '', url: x.url, paid: x.paid }; drawPj(); }
 /** The short version of an item, for under its task. */
 function itemLine(box, x) {
-  if (PJ.edit === 't' + x.id) { itemForm(box, x); return; }
-  var r = el('div', { class: 'evl', style: 'padding:6px 0' }), i = el('div', {}), n = x.qty || 1, cost = toBuy(x) ? planOf(x) === null ? 'No price yet' : 'Plan on ' + near2(planOf(x)) : x.st === 'Bought' ? x.paid === null ? 'Got it' : x.paid ? 'Got it for ' + near2(x.paid) : 'Got it free' : x.st === 'Borrow It' ? 'Borrow it' : 'Have it';
-  i.appendChild(el('div', {}, (toBuy(x) || x.st === 'Borrow It' ? '\u25a1 ' : '\u2713 ') + x.n + countOf(x))); i.appendChild(el('button', { type: 'button', class: 'link', style: 'padding:0;min-height:32px;font-size:15px', 'aria-label': (toBuy(x) ? 'Prices for ' : 'Change ') + x.n, on: function () { if (toBuy(x)) openPrices(x); else editItem(x, 't' + x.id); } }, cost)); r.appendChild(i);
-  if (toBuy(x)) r.appendChild(el('button', { type: 'button', style: 'min-height:44px;font-size:15px;padding:6px 12px', 'aria-label': 'Got it: ' + x.n, on: gotIt(x) }, 'Got it')); box.appendChild(r); if (toBuy(x)) priceBox(box, x);
+  if (PJ.edit === x.id) { itemForm(box, x); return; }
+  var r = el('div', { class: 'row', style: 'border:0;padding:2px 0' }), on = !!PJ.it[x.id], plan = planOf(x), here = !toBuy(x) && x.st !== 'Borrow It', b = el('button', { type: 'button', class: 'nm', 'aria-expanded': String(on), 'aria-label': 'More about ' + x.n, on: function () { openIt(x); } });
+  b.appendChild(document.createTextNode((here ? '\u2713 ' : '\u25a1 ') + x.n + countOf(x))); if (!here) b.appendChild(el('span', { class: 'soft' }, ' \u00b7 ' + (x.st === 'Borrow It' ? 'borrow it' : plan !== null ? about(plan) : 'no price yet')));
+  r.appendChild(b); quick(r, x); box.appendChild(r); if (on) itemMore(box, x);
 }
 /** Who's doing it, and anything else in the way. The same for a task or a whole project. */
 function waitFields(f, q) {
@@ -1744,17 +1777,18 @@ function taskCard(box, j, x) {
   var done = x.st === 'Complete', h = held(x), c = el('div', { class: 'task' }), r = el('div', { class: 'ln', style: 'border:0' }); box.appendChild(c);
   if (PJ.form === 'task' + x.id) { taskForm(c, j, x); return; }
   function tick(b) { sendJ({ do: 'tick', id: x.id, on: !done }, b, function () { PJ.ask = ''; }); }
-  var m = el('button', { type: 'button', 'aria-label': x.n + (done ? ', done. Tap to undo' : '. Tap when it\'s done'), on: function () { if (!done && h.on && PJ.ask !== x.id) { PJ.ask = x.id; PJ.step = ''; drawPj(); return; } tick(this); } }); m.appendChild(el('span', { class: 'sy', 'aria-hidden': 'true' }, done ? '\u2715' : '\u2022')); var t = el('span', { class: done ? 'off' : '', style: done ? '' : 'font-weight:650' }, x.n); m.appendChild(t); r.appendChild(m); c.appendChild(r);
+  var m = el('button', { type: 'button', 'aria-label': x.n + (done ? ', done. Tap to undo' : '. Tap when it\'s done'), on: function () { if (!done && PJ.ask === x.id && h.lack.length) { PJ.ask = ''; drawPj(); return; } if (!done && h.on && PJ.ask !== x.id) { PJ.ask = x.id; PJ.step = ''; drawPj(); return; } tick(this); } }); m.appendChild(el('span', { class: 'sy', 'aria-hidden': 'true' }, done ? '\u2715' : '\u2022')); var t = el('span', { class: done ? 'off' : '', style: done ? '' : 'font-weight:650' }, x.n); m.appendChild(t); r.appendChild(m); c.appendChild(r);
   if (done) return;
   var b = el('div', { style: 'margin-left:34px' }); c.appendChild(b); waitBox(b, h, x.pr && x.pr !== j.pr ? x.pr : 0);
-  if (PJ.ask === x.id) { b.appendChild(el('p', { class: 'ask', style: 'margin:10px 0 0' }, 'It isn\'t ready yet. Is it done anyway?')); actJ(b, [['It\'s done', function () { tick(this); }, 'go'], ['Not yet', function () { PJ.ask = ''; drawPj(); }]]); }
+  if (PJ.ask === x.id && h.lack.length) { b.appendChild(el('p', { class: 'ask', style: 'margin:10px 0 0' }, 'You can\'t check this off yet')); b.appendChild(el('p', { class: 'hint', style: 'margin:0' }, 'It still needs ' + names3(h.lack) + '. Mark each one below when you have it. If it doesn\'t need one, tap it, then Change, then Take it off.')); actJ(b, [['OK', function () { PJ.ask = ''; drawPj(); }]]); }
+  else if (PJ.ask === x.id) { b.appendChild(el('p', { class: 'ask', style: 'margin:10px 0 0' }, 'It isn\'t ready yet. Is it done anyway?')); actJ(b, [['It\'s done', function () { tick(this); }, 'go'], ['Not yet', function () { PJ.ask = ''; drawPj(); }]]); }
   [['Supplies and parts', false], ['Tools', true]].forEach(function (z) { var l = PJ.d.items.filter(function (y) { return y.jobs.indexOf(x.id) >= 0 && !!y.tool === z[1]; }); if (!l.length) return; b.appendChild(el('p', { class: 'ask', style: 'margin:10px 0 0' }, z[0])); l.forEach(function (y) { itemLine(b, y); }); });
   if (dropBox(b, x)) return; notesBox(b, j, x); if (PJ.form === 'note' + x.id) return;
   if (PJ.open === x.id && !PJ.d.jobs.some(function (y) { return y.id === PJ.p; }) || PJ.sop === x.id) stepsBox(b, x); if (PJ.form === 'steps' + x.id) return;
   if (PJ.form === 'add' + x.id) { addItem(b, { job: x.id }); return; }
   if (PJ.form === 'kit' + x.id) { kitCard(b, j, x); return; } if (ownKit(j, x) && !PJ.d.items.some(function (y) { return y.jobs.indexOf(x.id) >= 0; })) b.appendChild(el('button', { type: 'button', class: 'wide', style: 'margin:4px 0', 'aria-label': 'What does it need: ' + x.n, on: function () { kitOpen(x.id); drawPj(); } }, 'What does it need?'));
   actJ(b, [PJ.p !== x.id && job(PJ.p) ? [PJ.sop === x.id ? 'Hide steps' : 'Steps', function () { PJ.sop = PJ.sop === x.id ? '' : x.id; drawPj(); }, '', 'Steps for ' + x.n] : null, ['Add an item', function () { startAdd(x.id); }, '', 'Add an item for ' + x.n], noteBtn(x), PJ.more !== x.id ? ['More', function () { PJ.more = x.id; drawPj(); }, 'link', 'More for ' + x.n] : null]);
-  if (PJ.more === x.id) actJ(b, [['Put in BuJo', function () { PJ.step = PJ.step === x.id ? '' : x.id; PJ.ask = ''; drawPj(); }, '', 'Put in BuJo: ' + x.n], ['Change', function () { PJ.form = 'task' + x.id; PJ.tk = waitOf(x); PJ.tk.n = x.n; PJ.tk.pr = String(x.pr || j.pr || 3); PJ.tk.after = x.after[0] || ''; PJ.tk.tap = tapNo(); drawPj(); }, 'link', 'Change ' + x.n], dropBtn(x)]);
+  if (PJ.more === x.id) actJ(b, [['Put in BuJo', function () { PJ.step = PJ.step === x.id ? '' : x.id; PJ.ask = ''; drawPj(); }, '', 'Put in BuJo: ' + x.n], ['Change', function () { PJ.form = 'task' + x.id; PJ.tk = waitOf(x); PJ.tk.n = x.n; PJ.tk.pr = String(x.pr || j.pr || 3); PJ.tk.after = x.after[0] || ''; PJ.tk.tap = tapNo(); drawPj(); }, 'link', 'Change ' + x.n], ownKit(j, x) ? ['Usual items', function () { kitOpen(x.id); PJ.more = ''; drawPj(); }, 'link', 'Usual items for ' + x.n] : null, dropBtn(x)]);
   if (PJ.step !== x.id) return;
   var put = function (d) { return function () { sendJ({ do: 'step', job: j.id, id: x.id, day: d }, this, function () { PJ.step = ''; B.d = null; }); }; };
   if (h.need.length) { var buy = function (d, w) { return function () { if (addLine('Buy ' + h.need.map(function (y) { return y.n + countOf(y); }).join(', ').slice(0, 440), 'Task', d)) { PJ.step = ''; drawPj(); say('Buying it is in your BuJo for ' + w + '.'); } }; }; b.appendChild(el('p', { class: 'ask', style: 'margin:10px 0 0' }, 'Put buying it in your BuJo first?')); actJ(b, [['Buy it today', buy(S.today, 'today'), 'go'], ['Buy it tomorrow', buy(plusDays(S.today, 1), 'tomorrow')]]); b.appendChild(el('p', { class: 'ask', style: 'margin:10px 0 0' }, 'Or put the task itself in')); }
@@ -1770,7 +1804,7 @@ function jobPage(top, j) {
   var c = el('section', { style: 'margin-top:4px', id: 'jobCard' }); top.appendChild(c); if (place(j.pl)) c.appendChild(el('button', { type: 'button', class: 'link', style: 'padding:0;min-height:32px', on: function () { goJob(j.pl); } }, place(j.pl).n)); c.appendChild(el('h2', { style: 'margin-bottom:2px;overflow-wrap:anywhere' }, j.n));
   c.appendChild(el('p', { class: 'soft' }, [{ 'Not started': 'Not started', 'In Progress': 'Working on it', 'On Hold': 'On hold', Complete: 'Finished' }[j.st], place(j.pl) ? '' : rooms(j.rooms), j.src === 'Free / Classifieds' ? 'Hunting for free ones' : ''].filter(String).join(' \u00b7 ')));
   notesBox(c, j, j); if (!dropBox(c, j) && PJ.form !== 'note' + j.id) actJ(c, [noteBtn(j), dropBtn(j)]);
-  if (j.st !== 'Complete') { var hj = held(j); if (steps.length) { hj.parts = []; hj.tools = []; } var hl = heldLines(hj); hl.forEach(function (t) { c.appendChild(el('p', { class: 'wait', style: 'margin-top:6px' }, t)); }); if (!hl.length && !steps.length) c.appendChild(el('p', { class: 'ready', style: 'margin-top:6px' }, 'Ready to do')); }
+  if (j.st !== 'Complete') { var hj = held(j); if (steps.length) { hj.parts = []; hj.tools = []; hj.lend = []; } var hl = heldLines(hj); hl.forEach(function (t) { c.appendChild(el('p', { class: 'wait', style: 'margin-top:6px' }, t)); }); if (!hl.length && !steps.length) c.appendChild(el('p', { class: 'ready', style: 'margin-top:6px' }, 'Ready to do')); }
   var dl = el('dl', { class: 'facts' }); c.appendChild(dl);
   if (s.beat) { var bits = []; if (s.store) bits.push(near2(s.store) + ' in items, with tax'); if (s.pro) bits.push(near2(s.pro) + ' for a pro to do it'); fact(dl, 'Price to beat', near2(s.beat) + (bits.length > 1 ? '\n' + bits.join('\n') : bits.length ? '\n' + bits[0].replace(/^\$[\d,.]+ /, 'That\'s ') : '')); }
   if (!isTodo(j) || parts.length) fact(dl, 'What you\'ve spent', near2(s.spent) + (s.left ? ', about ' + near2(s.left) + ' more to go' : ''));
@@ -1789,13 +1823,13 @@ function jobPage(top, j) {
   if (web(j.link)) { var lp = el('p', { style: 'margin-top:12px' }); lp.appendChild(outA('Open in Notion', web(j.link))); c.appendChild(lp); }
 
   var g = el('section', { id: 'steps' }), open2 = inOrder(steps).filter(function (x) { return x.st !== 'Complete'; }), over = inOrder(steps).filter(function (x) { return x.st === 'Complete'; }); top.appendChild(g);
-  if (!isSub(j)) { if (j.st !== 'Complete' || PJ.sl[j.id]) stepsBox(g, j); if (PJ.form === 'newtask') taskForm(g, j); else if (!isTodo(j) && j.st !== 'Complete') g.appendChild(el('button', { type: 'button', class: 'link', on: function () { PJ.form = 'newtask'; PJ.tk = { n: '', after: '', pr: String(j.pr || 3), tap: tapNo() }; drawPj(); } }, 'Too big for one task? Split it up')); }
-  else { g.appendChild(el('h2', { style: 'margin-bottom:4px' }, 'Tasks'));
-  if (!steps.length) g.appendChild(el('p', { class: 'hint', style: 'margin:0 0 8px' }, 'What has to get done, one at a time. Then give each task the items it needs.'));
+  if (!isSub(j)) { if (j.st !== 'Complete' || PJ.sl[j.id]) stepsBox(g, j); if (PJ.form === 'newtask') taskForm(g, j); else if (!isTodo(j) && j.st !== 'Complete') g.appendChild(el('button', { type: 'button', class: 'link', on: function () { PJ.form = 'newtask'; PJ.tk = { n: '', after: '', pr: String(j.pr || 3), tap: tapNo() }; drawPj(); } }, 'Needs subtasks? Split it up')); }
+  else { g.appendChild(el('h2', { style: 'margin-bottom:4px' }, 'Subtasks'));
+  if (!steps.length) g.appendChild(el('p', { class: 'hint', style: 'margin:0 0 8px' }, 'What has to get done, one at a time. Each one gets its own steps, supplies and tools.'));
   open2.forEach(function (x) { taskCard(g, j, x); });
-  if (PJ.form === 'newtask') taskForm(g, j); else g.appendChild(el('button', { type: 'button', class: 'wide', style: 'margin-top:12px', on: function () { PJ.form = 'newtask'; PJ.tk = { n: '', after: '', pr: String(j.pr || 3), tap: tapNo() }; drawPj(); } }, 'Add a task'));
+  if (PJ.form === 'newtask') taskForm(g, j); else g.appendChild(el('button', { type: 'button', class: 'wide', style: 'margin-top:12px', on: function () { PJ.form = 'newtask'; PJ.tk = { n: '', after: '', pr: String(j.pr || 3), tap: tapNo() }; drawPj(); } }, 'Add a subtask'));
   var pf = j.st !== 'Complete' && subFor(j.n); if (pf && !steps.length && !PJ.form && !PJ.shut[j.id + 'plan']) { PJ.form = 'plan'; PJ.pq = { off: {}, tap: tapNo() }; }
-  if (PJ.form === 'plan' && pf) planCard(g, j); else if (pf && !open2.length) g.appendChild(el('button', { type: 'button', class: 'wide', style: 'margin-top:8px', on: function () { PJ.form = 'plan'; PJ.pq = { off: {}, tap: tapNo() }; drawPj(); } }, 'Fill in the usual tasks'));
+  if (PJ.form === 'plan' && pf) planCard(g, j); else if (pf && !open2.length) g.appendChild(el('button', { type: 'button', class: 'wide', style: 'margin-top:8px', on: function () { PJ.form = 'plan'; PJ.pq = { off: {}, tap: tapNo() }; drawPj(); } }, 'Fill in the usual subtasks'));
   var bare = j.rooms.filter(function (r) { return room(r) && !steps.some(function (x) { return x.rooms.indexOf(r) >= 0; }); });
   if (PJ.form === 'rooms') { var rf = el('div', { class: 'form', style: 'margin-top:12px' }), rq = PJ.rq; g.appendChild(rf); fieldJ(rf, 'What gets done in each room?', rq, 'n', { maxlength: 110 }); rf.appendChild(el('p', { class: 'hint' }, 'Makes ' + bare.length + ': ' + bare.map(room).join(', ') + '.')); actJ(rf, [['Add them', function () { if (!(rq.n || '').trim()) { say('Say what gets done first.'); return; } say('Adding ' + bare.length + '. This takes a bit.'); sendJ({ do: 'rooms', job: j.id, n: rq.n, tap: rq.tap }, this, function () { PJ.form = ''; }); }, 'go'], ['Never mind', function () { PJ.form = ''; drawPj(); }]]); }
   else if (j.rooms.length > 1 && bare.length && j.st !== 'Complete') g.appendChild(el('button', { type: 'button', class: 'wide', style: 'margin-top:8px', on: function () { PJ.form = 'rooms'; PJ.rq = { n: j.n, tap: tapNo() }; drawPj(); } }, 'Add a task for each room (' + bare.length + ')'));
@@ -1806,7 +1840,7 @@ function jobPage(top, j) {
   if (!parts.length) p.appendChild(el('p', { class: 'hint', style: 'margin:0 0 8px' }, 'Every item from the tasks adds up here.'));
   else if (parts.some(function (y) { return !y.tool; }) || s.left || s.spent) { var no = s.unpriced; p.appendChild(el('p', { class: 'tot' }, (s.left ? 'About ' + near2(s.left) + ' to go, with tax' : no ? 'No prices yet' : 'Nothing left to buy') + (s.spent ? '. ' + near2(s.spent) + ' spent so far' : '') + '.' + (no && s.left ? ' That leaves out ' + no + ' with no price.' : ''))); }
   var ours = {}; [j].concat(steps).forEach(function (x) { ours[x.id] = 1; });
-  open2.concat(over, [j]).forEach(function (x) { var l = parts.filter(function (y) { return !y.tool && y.jobs.filter(function (z) { return ours[z]; })[0] === x.id; }); if (!l.length) return; if (steps.length) p.appendChild(el('p', { class: 'daylabel' }, x === j ? 'For the whole project' : x.n)); l.forEach(function (y) { itemRow(p, y); }); });
+  open2.concat(over, [j]).forEach(function (x) { var l = parts.filter(function (y) { return !y.tool && y.jobs.filter(function (z) { return ours[z]; })[0] === x.id; }); if (!l.length) return; if (steps.length) p.appendChild(el('p', { class: 'daylabel' }, x === j ? 'For all of it' : x.n)); l.forEach(function (y) { itemRow(p, y); }); });
   var tl = parts.filter(function (y) { return y.tool; }); if (tl.length) { p.appendChild(el('p', { class: 'daylabel' }, 'Tools')); p.appendChild(el('p', { class: 'hint', style: 'margin:0 0 4px' }, 'You keep these, so they aren\'t in this project\'s cost.' + (s.tools ? ' About ' + near2(s.tools) + ' to get them, with tax.' : ''))); tl.forEach(function (y) { itemRow(p, y, forTasks(y)); }); }
   addItem(p, { job: j.id });
   if (j.st !== 'Complete' && kitFor(j.n)) { if (!parts.length && !PJ.form && !PJ.shut[j.id + 'kit']) kitOpen(j.id); if (PJ.form === 'kit' + j.id) kitCard(p, j); else p.appendChild(el('button', { type: 'button', class: 'wide', style: 'margin-top:8px', on: function () { kitOpen(j.id); drawPj(); } }, 'Go through the usual items')); }
@@ -1814,29 +1848,55 @@ function jobPage(top, j) {
 }
 
 function forTasks(y) { var l = y.jobs.map(job).filter(function (x) { return x && x.st !== 'Complete'; }); return l.length > 1 ? 'For ' + l.length + ' tasks' : l.length && l[0].up ? 'For: ' + l[0].n : ''; }
-/** One thing on any list. Tap it to change it. */
+/** One thing on any list: the name and one line. Tap it for the rest. */
+function openIt(x) { PJ.it[x.id] = !PJ.it[x.id]; if (!PJ.it[x.id] && PJ.pr && PJ.pr.id === x.id) PJ.pr = null; drawPj(); }
+function quick(r, x) {
+  if (toBuy(x)) r.appendChild(el('button', { type: 'button', style: 'flex:none;min-height:44px;font-size:15px;padding:6px 12px', 'aria-label': 'Got it: ' + x.n, on: gotIt(x) }, 'Got it'));
+  else if (x.st === 'Borrow It') r.appendChild(el('button', { type: 'button', style: 'flex:none;min-height:44px;font-size:15px;padding:6px 12px', 'aria-label': 'Have it now: ' + x.n, on: function () { sendJ({ do: 'item', id: x.id, st: 'Have It' }, this); } }, 'Have it now'));
+}
 function itemRow(box, x, also) {
-  if (PJ.edit === x.id) { itemForm(box, x); return; }
-  var r = el('div', { class: 'row' }), i = el('div', {}), bits = [], n = x.qty || 1; r.appendChild(i); i.appendChild(el('div', { style: 'font-weight:650' }, x.n + countOf(x)));
-  if (also) bits.push(also); if (toBuy(x) && x.need) bits.push('Need it by ' + dayName(x.need)); if (x.spec) bits.push(x.spec); if (x.room) bits.push(room(x.room));
-  if (x.st === 'Bought') bits.push('Got it' + (x.paid === null ? '' : x.paid ? ' for ' + near2(x.paid) : ', free') + (x.at ? ' at ' + x.at : '')); if (x.st === 'Bought' && x.paid !== null && x.plan) bits.push('planned ' + near2(x.plan) + ', ' + howClose(x)); else if (x.st === 'Have It') bits.push('Already have it'); else if (x.st === 'Borrow It') bits.push('Borrowing it');
-  if (toBuy(x) && planOf(x) !== null) bits.push('Plan on ' + near2(planOf(x)) + ' with tax (' + planFrom(x) + ')'); else if (toBuy(x)) bits.push('No price yet'); if (toBuy(x) && x.store !== null && planFrom(x) !== 'store price') bits.push(near2(x.store * n) + ' at the store');
+  if (PJ.edit === x.id && !x.rows) { itemForm(box, x); return; }
+  var r = el('div', { class: 'row top0' }), on = !!PJ.it[x.id], b = el('button', { type: 'button', class: 'nm', 'aria-expanded': String(on), 'aria-label': 'More about ' + x.n, on: function () { openIt(x); } }), plan = planOf(x), bits = [also || ''];
+  b.appendChild(el('div', { style: 'font-weight:650' }, x.n + countOf(x)));
+  if (toBuy(x)) { if (x.need) bits.push('Need it by ' + dayName(x.need)); bits.push(plan !== null ? 'About ' + about(plan) : 'No price yet'); }
+  else bits.push(x.st === 'Bought' ? 'Got it' + (x.paid === null ? '' : x.paid ? ' for ' + near2(x.paid) : ', free') : x.st === 'Borrow It' ? 'Borrowing it' : 'Have it');
+  bits = bits.filter(String); b.appendChild(el('div', { class: 'soft' }, bits.join(' \u00b7 '))); var pk = pickOf(x); if (pk && toBuy(x)) b.appendChild(el('div', { class: 'soft' }, [pk.where, pickLine(pk)].filter(String).join(': '))); r.appendChild(b); quick(r, x); box.appendChild(r);
+  if (on) itemMore(box, x);
+}
+/** Only the lines that hold a size, like "Wall depth: 4 1/2". */
+function sizeLines(t) { return String(t || '').split(/\n/).filter(function (l) { return /^[^:]{2,40}:\s*\S/.test(l) && /\d/.test(l); }).slice(0, 8).join('\n'); }
+function itemMore(box, x) {
+  var i = el('div', { class: 'more' }), bits = [], n = x.qty || 1, plan = planOf(x); box.appendChild(i);
+  if (x.spec) bits.push(x.spec); if (x.room) bits.push(room(x.room)); if (toBuy(x) && plan !== null) bits.push(near2(plan) + ' with tax (' + planFrom(x) + ')'); if (toBuy(x) && x.store !== null && planFrom(x) !== 'store price') bits.push(near2(x.store * n) + ' at the store');
+  if (x.st === 'Bought' && x.at) bits.push('From ' + x.at); if (x.st === 'Bought' && x.paid !== null && x.plan) bits.push('planned ' + near2(x.plan) + ', ' + howClose(x));
   if (x.list === 'Upgrade') {
     if (x.most && (!toBuy(x) || planFrom(x) !== 'the most you\'d pay')) bits.push('up to ' + near2(x.most)); var o = (PJ.own || []).filter(function (y) { return x.reps.indexOf(y.id) >= 0; })[0]; if (o) bits.push('replaces ' + o.n);
     if (x.old && toBuy(x)) { var real = (x.price > 0 ? x.price : x.most || x.store || 0) - x.old; if (real > 0) bits.push('really ' + near2(real) + ' if you sell yours for ' + near2(x.old)); }
   }
   if (bits.length) i.appendChild(el('div', { class: 'soft' }, bits.filter(String).join(' \u00b7 ')));
-  if (x.notes) i.appendChild(el('div', { class: 'said soft' }, x.notes)); if (tab === 'shop' && toBuy(x)) x.jobs.map(job).filter(function (y) { return y && y.notes; }).slice(0, 3).forEach(function (y) { i.appendChild(el('div', { class: 'said soft' }, (x.jobs.length > 1 ? y.n + '\n' : '') + y.notes)); });
+  var pk = pickOf(x); if (pk) {
+    var pb = el('div', { class: 'chose' }); i.appendChild(pb); pb.appendChild(el('div', { style: 'font-weight:650' }, (toBuy(x) ? 'Get this one' : 'The one you picked') + (pk.where ? ' at ' + pk.where : '')));
+    [['Make', pk.brand], ['Name', pk.name], ['Model', pk.model], ['Color', pk.color], ['Type or size', pk.size], ['Price', pk.price ? near2(pk.price) + (pk.pack > 1 ? ' for ' + pk.pack : '') + (pk.off ? ', less ' + Math.round(pk.off * 100) + '%' : '') : ''], ['Features', pk.feat]].forEach(function (y) { if (y[1]) pb.appendChild(el('div', { class: 'said' }, y[0] + ': ' + y[1])); });
+    if (pk.pack > 1 && (x.qty || 1) > pk.pack) pb.appendChild(el('div', {}, 'Buy ' + Math.ceil(x.qty / pk.pack - .011) + ' of them')); if (web(pk.url)) pb.appendChild(outA('See it', web(pk.url)));
+  }
+  if (x.rows) {
+    i.appendChild(el('div', { style: 'margin-top:8px;font-weight:650' }, 'Who needs it')); x.rows.forEach(function (y) { if (PJ.edit === y.id) { itemForm(i, y); return; } var nm = y.jobs.map(job).filter(Boolean).map(function (z) { return z.n; }).join(', '), l = el('div', { class: 'row', style: 'border:0;padding:0' }); l.appendChild(el('div', {}, fr(y.qty || 1) + (y.unit && y.unit !== 'each' ? ' ' + y.unit : '') + ' for ' + nm)); l.appendChild(el('button', { type: 'button', class: 'link', style: 'flex:none', 'aria-label': 'Change ' + y.n + ' for ' + nm, on: function () { editItem(y, y.id); } }, 'Change')); i.appendChild(l); });
+    i.appendChild(el('p', { class: 'hint' }, 'That\'s ' + fr(x.qty) + (x.unit && x.unit !== 'each' ? ' ' + x.unit : '') + ' in all' + (buyQty(x) !== x.qty ? ', so buy ' + buyQty(x) : '') + '. If they aren\'t the same thing, put a size on one and they split up.'));
+  } else if (whole(x) !== x) i.appendChild(el('p', { class: 'hint' }, 'Also on the list for ' + whole(x).jobs.filter(function (y) { return x.jobs.indexOf(y) < 0; }).map(function (y) { return job(y).n; }).slice(0, 3).join(', ') + '. In all, buy ' + buyQty(whole(x)) + (x.unit && x.unit !== 'each' ? ' ' + x.unit : '') + '.'));
+  if (x.notes) i.appendChild(el('div', { class: 'said soft' }, x.notes));
+  if (toBuy(x) && !x.rows) x.jobs.map(job).filter(Boolean).slice(0, 3).forEach(function (y) {
+    var z = sizeLines(y.notes); if (z && z.indexOf(x.spec || '\n') < 0) i.appendChild(el('div', { class: 'said soft' }, (x.jobs.length > 1 ? y.n + '\n' : '') + z));
+    var k = PJ.d.items.filter(function (v) { return v.id !== x.id && toBuy(v) && v.jobs.indexOf(y.id) >= 0; }); if (k.length) i.appendChild(el('p', { class: 'hint' }, 'Also needed for ' + y.n + ': ' + names3(k) + '.'));
+  });
+  if (toBuy(x) && x.list !== 'Upgrade') { var have = ownLike(x.n).filter(function (y) { return x.reps.indexOf(y.id) < 0; }); if (have.length) i.appendChild(el('p', { class: 'hint' }, 'You may already have: ' + have.map(whereIs).join('; ') + '.')); }
   if (web(x.url)) i.appendChild(outA('See it', web(x.url)));
-  actJ(i, [toBuy(x) ? ['Got it', gotIt(x), '', 'Got it: ' + x.n] : null, toBuy(x) && x.tool ? ['Borrow it', function () { sendJ({ do: 'item', id: x.id, st: 'Borrow It' }, this); }, '', 'Borrow it: ' + x.n] : null, x.st === 'Borrow It' ? ['Have it now', function () { sendJ({ do: 'item', id: x.id, st: 'Have It' }, this); }, '', 'Have it now: ' + x.n] : null, toBuy(x) ? regular(x) ? null : ['Already have it', function () { sendJ({ do: 'item', id: x.id, st: 'Have It' }, this); }, '', 'Already have it: ' + x.n] : regular(x) ? ['Need it again', function () { PJ.form = 'again' + x.id; PJ.ag = { need: '' }; drawPj(); }, '', 'Need it again: ' + x.n] : ['Still need it', function () { sendJ({ do: 'item', id: x.id, st: 'Researching', paid: '' }, this); }, '', 'Still need it: ' + x.n], toBuy(x) ? ['Prices', function () { openPrices(x); }, '', 'Prices for ' + x.n] : null, ['Change', function () { editItem(x, x.id); }, 'link', 'Change ' + x.n]]);
+  actJ(i, [toBuy(x) ? [pk ? 'Change the pick' : 'Pick the exact one', function () { openPick(x); }, pk ? '' : 'go', (pk ? 'Change the pick for ' : 'Pick the exact one: ') + x.n] : null, toBuy(x) ? ['Prices', function () { openPrices(x); }, '', 'Prices for ' + x.n] : null, toBuy(x) && !regular(x) ? ['Have it', function () { sendJ({ do: 'item', id: x.id, ids: idsOf(x), st: 'Have It' }, this); }, '', 'Already have it: ' + x.n] : null, toBuy(x) && x.tool ? ['Borrow it', function () { sendJ({ do: 'item', id: x.id, st: 'Borrow It' }, this); }, '', 'Borrow it: ' + x.n] : null, !toBuy(x) && regular(x) ? ['Need it again', function () { PJ.form = 'again' + x.id; PJ.ag = { need: '' }; drawPj(); }, '', 'Need it again: ' + x.n] : null, x.rows ? null : ['Change', function () { editItem(x, x.id); }, 'link', 'Change ' + x.n]]);
   if (PJ.form === 'again' + x.id) againForm(i, x); priceBox(i, x);
-  if (toBuy(x) && PJ.own) { var have = likeJ(x.n, PJ.own).filter(function (y) { return x.reps.indexOf(y.id) < 0; }); if (have.length && x.list !== 'Upgrade') i.appendChild(el('p', { class: 'hint' }, 'You may already have: ' + have.map(whereIs).join('; ') + '.')); }
-  box.appendChild(r);
 }
 function itemForm(box, x) {
   var q = PJ.ed, f = el('div', { class: 'form', style: 'margin:10px 0' }); box.appendChild(f); itemFields(f, q, x.list === 'Upgrade', regular(x)); if (x.st === 'Bought') { fieldJ(f, 'What you paid in all', q, 'paid', MONEY); fieldJ(f, 'Where you got it', q, 'at', { maxlength: 120 }); }
   var home = x.jobs.length ? PJ.p && job(PJ.p) || homeOf(x.jobs[0]) : null; if (home) { if (!q.ats) q.ats = x.jobs.filter(function (y) { return (job(y) || {}).up === home.id; }); whichTask(f, home, q); }
-  actJ(f, [['Save', function () { var o = { do: 'item', id: x.id }; if (home) { var nj = jobsFor(q, home, x); if (nj.slice().sort().join() !== x.jobs.slice().sort().join()) o.jobs = nj; } if ((q.kind === 'tool') !== !!x.tool) o.tool = q.kind === 'tool'; Object.keys(q).forEach(function (k) { if (k !== 'ats' && k !== 'kind' && (k !== 'paid' && k !== 'at' || x.st === 'Bought')) o[k] = q[k] === null ? '' : q[k]; }); sendJ(o, this, function () { PJ.edit = ''; }); }, 'go'], ['Never mind', function () { PJ.edit = ''; drawPj(); }], ['Take it off', function () { sendJ({ do: 'item', id: x.id, st: 'Not Getting' }, this, function () { PJ.edit = ''; say('Off the list. It\'s still in Notion, marked Not Getting.'); }); }, 'link']]);
+  actJ(f, [['Save', function () { var o = { do: 'item', id: x.id }; if (home) { var nj = jobsFor(q, home, x); if (nj.slice().sort().join() !== x.jobs.slice().sort().join()) o.jobs = nj; } if ((q.kind === 'tool') !== !!x.tool) o.tool = q.kind === 'tool'; Object.keys(q).forEach(function (k) { if (k !== 'ats' && k !== 'kind' && (k !== 'paid' && k !== 'at' || x.st === 'Bought')) o[k] = q[k] === null ? '' : q[k]; }); sendJ(o, this, function () { PJ.edit = ''; }); }, 'go'], ['Never mind', function () { PJ.edit = ''; drawPj(); }], !toBuy(x) && !regular(x) ? ['I still need it', function () { sendJ({ do: 'item', id: x.id, st: 'Researching', paid: '' }, this, function () { PJ.edit = ''; }); }] : null, ['Take it off', function () { sendJ({ do: 'item', id: x.id, st: 'Not Getting' }, this, function () { PJ.edit = ''; say('Off the list. It\'s still in Notion, marked Not Getting.'); }); }, 'link']]);
 }
 function homeOf(id) { var j = job(id); return j && j.up ? job(j.up) || j : j; }
 /** Which tasks need it. None picked means the whole project. */
@@ -1868,13 +1928,14 @@ function itemFields(f, q, up, reg) {
   pickJ(f, 'What does it replace?', [['', 'Nothing'], ['+', 'Something not on this list']].concat((PJ.own || []).filter(function (y) { return !y.box; }).sort(function (a, b) { return a.n < b.n ? -1 : 1; }).map(function (y) { return [y.id, y.n]; })), q, 'reps', repNew); var rn = el('div', {}); f.appendChild(rn); function repNew() { rn.textContent = ''; if (q.reps === '+') { fieldJ(rn, 'What is it?', q, 'repN', { maxlength: 150 }); rn.appendChild(el('p', { class: 'hint', style: 'margin:4px 0 0' }, 'It goes in your inventory, in the room you picked above.')); } } repNew(); fieldJ(f, 'What has to fit? Width, depth, doorway', q, 'spec', { maxlength: 300 }); fieldJ(f, 'Link (optional)', q, 'url', { type: 'url' });
 }
 function addItem(box, to) {
-  var key = to.job || to.list; if (PJ.form !== 'add' + key) { box.appendChild(el('button', { type: 'button', class: 'wide', style: 'margin-top:12px', on: function () { startAdd(key); } }, to.job ? 'Add an item' : to.list === 'Upgrade' ? 'Add an upgrade' : 'Add to ' + to.list)); return; }
+  var key = to.job || to.list; if (PJ.form !== 'add' + key) { box.appendChild(el('button', { type: 'button', class: 'wide', style: 'margin-top:12px', on: function () { startAdd(key); if (to.room) { PJ.add.room = to.room; drawPj(); } } }, to.job ? 'Add an item' : to.room ? 'Add furniture or an upgrade' : to.list === 'Upgrade' ? 'Add an upgrade' : 'Add to ' + to.list)); return; }
   var q = PJ.add, f = el('div', { class: 'form', style: 'margin-top:12px' }); box.appendChild(f); itemFields(f, q, to.list === 'Upgrade', !to.job && to.list !== 'Upgrade'); var home = to.job ? homeOf(to.job) : null; if (home) { q.ats = q.ats || (home.id === to.job ? [] : [to.job]); whichTask(f, home, q); sameTool(f, q, home); }
   actJ(f, [['Add it', function () { if (!(q.n || '').trim()) { say('Say what it is first.'); return; } q.do = 'item'; q.tool = q.kind === 'tool'; if (home) q.jobs = jobsFor(q, home); q.list = to.list; if (to.list === 'Upgrade') q.qty = 1; sendJ(q, this, function () { PJ.form = ''; }); }, 'go'], ['Never mind', function () { PJ.form = ''; drawPj(); }]]);
 }
 
 // ---- lists in and out
-function lineFor(x) { return x.n + countOf(x) + (x.spec ? ', ' + x.spec : ''); }
+function forWho(x) { return x.jobs.length > 1 ? 'For ' + x.jobs.length + ' jobs' : forWhat(x); }
+function lineFor(x) { var y = pickOf(x), t = y ? pickLine(y) : ''; return x.n + countOf(x) + (t ? ', ' + t : x.spec ? ', ' + x.spec : '') + (y && y.where ? ' (' + y.where + ')' : ''); }
 function listTools(box, need, to) {
   actJ(box, [need.length ? ['Copy for AnyList', function () {
     var t = need.map(function (x) { return lineFor(x).replace(/\s+/g, ' '); }).join('\n'), good = function () { say('Copied ' + need.length + '. In AnyList, open a list, tap Add Item and paste.'); }, bad = function () { say('This browser wouldn\'t copy it. Try it in Chrome.'); };
@@ -1912,7 +1973,9 @@ function upsPage(top) {
 }
 /** The usual things each kind of job takes. The number you type sizes it, and everything can be changed after.
  *  Each line: name, how many for that number, counted by. The last list is tools. */
-var up1 = function (n) { return Math.max(1, Math.ceil(n)); }, KITS = [
+var up1 = function (n) { return Math.max(1, Math.ceil(n)); }, part = function (n) { return Math.max(.25, Math.ceil(n * 4) / 4); }, KITS = [
+  [/^(take (out|down|up)|remove|tear|pull (out|down)|demo).*(wall|ceiling|drywall|sheet ?rock|cabinet|floor|door|trim)/, '', [['Trash bags, heavy', 1, 'box'], ['Dust masks', 1, 'pack']], ['Pry bar', 'Hammer', 'Utility knife', 'Safety glasses']],
+  [/^prep .*(prim|paint)/, 'How many square feet?', [['Joint compound', function (n) { return part(n / 450); }], ['Joint tape', function (n) { return part(n / 400); }, 'roll'], ['Sandpaper', .5, 'pack']], ['Taping knives', 'Sander', 'Step ladder']],
   [/extinguisher/, '', [['Fire extinguisher, ABC', 1], ['Mounting bracket', 1], ['Wall screws', 1, 'pack']], ['Drill', 'Stud finder']],
   [/smoke/, 'How many detectors?', [['Smoke detector', function (n) { return n; }], ['Drywall anchors', 1, 'pack']], ['Drill', 'Step ladder']],
   [/\bco2? (detector|alarm|sensor)|carbon/, 'How many detectors?', [['Carbon monoxide (CO) detector', function (n) { return n; }], ['Drywall anchors', 1, 'pack']], ['Drill', 'Step ladder']],
@@ -1920,7 +1983,7 @@ var up1 = function (n) { return Math.max(1, Math.ceil(n)); }, KITS = [
   [/\bcap\b.*light/, 'How many to cap?', [['Blank box cover', function (n) { return n; }], ['Wire connectors', 1, 'pack']], ['Voltage tester', 'Screwdriver set', 'Step ladder']],
   [/switch/, 'How many feet to the new spot?', [['Cable, same size as what\'s there', function (n) { return up1(n * 1.25); }, 'ft'], ['Switch box, old work', 1], ['Light switch', 1], ['Cover plate', 1], ['Blank cover for the old spot', 1], ['Wire connectors', 1, 'pack']], ['Voltage tester', 'Wire stripper', 'Drywall saw']],
   [/light/, 'How many lights?', [['Light fixture', function (n) { return n; }], ['Ceiling box cover', function (n) { return n; }], ['Wire connectors', 1, 'pack']], ['Voltage tester', 'Step ladder']],
-  [/circuit|wiring|power to/, 'How many feet of wire?', [['Cable, sized for the breaker', function (n) { return up1(n * 1.15); }, 'ft'], ['Breaker that matches the panel', 1], ['Outlet or connection box', 1], ['Outlet that matches the plug', 1], ['Cable staples', 1, 'box'], ['Cable clamps', 1, 'pack'], ['Nail plates', 1, 'pack']], ['Voltage tester', 'Wire stripper', 'Drill', 'Long drill bits']],
+  [/circuit|wiring|power to/, 'How many feet of wire?', [['Cable, sized for the breaker', function (n) { return up1(n * 1.15); }, 'ft'], ['Breaker that matches the panel', 1], ['Outlet or connection box', 1], ['Outlet that matches the plug', 1], ['Cable staples', .5, 'box'], ['Cable clamps', 1, 'pack'], ['Nail plates', 1, 'pack']], ['Voltage tester', 'Wire stripper', 'Drill', 'Long drill bits']],
   [/vanity|sink|faucet/, '', [['Vanity with sink', 1], ['Faucet', 1], ['P-trap kit', 1], ['Supply lines', 2], ['Shutoff valves', 2], ['Silicone caulk', 1], ['Plumber\'s tape', 1, 'roll']], ['Adjustable wrench', 'Level', 'Basin wrench']],
   [/toilet/, '', [['Toilet', 1], ['Wax ring', 1], ['Closet bolts', 1, 'pack'], ['Supply line', 1]], ['Adjustable wrench']],
   [/leak/, '', [['Sealant for what\'s leaking', 1], ['Patch or replacement part', 1]], ['Flashlight', 'Step ladder']],
@@ -1932,31 +1995,35 @@ var up1 = function (n) { return Math.max(1, Math.ceil(n)); }, KITS = [
   [/\ba\/?cs?\b/, 'How many windows?', [['Foam or weatherstripping', function (n) { return n * 14; }, 'ft'], ['Window caulk', 1]], ['Utility knife', 'Caulk gun']],
   [/duct|vent boot/, 'How many feet of duct?', [['Flexible duct, insulated', function (n) { return up1(n * 1.1); }, 'ft'], ['Foil tape', 1, 'roll'], ['Duct mastic', 1], ['Duct clamps', 1, 'pack'], ['Hanging strap', 1, 'roll']], ['Utility knife', 'Tin snips', 'Respirator']],
   [/counter/, 'How many feet of counter?', [['Countertop', function (n) { return up1(n * 1.05); }, 'ft'], ['End caps', 1, 'pack'], ['Silicone caulk', 1], ['Mounting screws', 1, 'pack']], ['Circular saw', 'Clamps', 'Level']],
-  [/cabinet/, 'How many cabinets?', [['Cabinet screws', 1, 'box'], ['Shims', 1, 'pack'], ['Wall patch', 1], ['Filler strip', 1]], ['Drill', 'Level', 'Stud finder']],
+  [/cabinet/, 'How many cabinets?', [['Cabinet screws', .5, 'box'], ['Shims', 1, 'pack'], ['Wall patch', 1], ['Filler strip', 1]], ['Drill', 'Level', 'Stud finder']],
   [/liner/, 'How many square feet?', [['Shelf liner', function (n) { return up1(n * 1.1); }, 'sq ft']], ['Utility knife']],
-  [/shel(f|v)|closet|cubby/, 'How many feet of shelf?', [['Shelf boards', function (n) { return up1(n * 1.1); }, 'ft'], ['Shelf brackets', function (n) { return up1(n / 2) + 1; }], ['Wood screws', 1, 'box'], ['Wall anchors', 1, 'pack']], ['Drill', 'Level', 'Stud finder', 'Circular saw']],
+  [/shel(f|v)|closet|cubby/, 'How many feet of shelf?', [['Shelf boards', function (n) { return up1(n * 1.1); }, 'ft'], ['Shelf brackets', function (n) { return up1(n / 2) + 1; }], ['Wood screws', .5, 'box'], ['Wall anchors', 1, 'pack']], ['Drill', 'Level', 'Stud finder', 'Circular saw']],
   [/covering|curtain|blind/, 'How many windows?', [['Blinds or curtains', function (n) { return n; }], ['Curtain rods or brackets', function (n) { return n; }], ['Wall anchors', 1, 'pack']], ['Drill', 'Level']],
-  [/window/, 'How many windows?', [['Trim or frame boards', function (n) { return n * 16; }, 'ft'], ['Weatherstripping', function (n) { return n * 14; }, 'ft'], ['Window caulk', function (n) { return up1(n / 3); }], ['Screws', 1, 'box'], ['Wood glue', 1], ['Sandpaper', 1, 'pack'], ['Paint or sealer', 1]], ['Table saw', 'Sander', 'Tape measure', 'Caulk gun', 'Drill']],
+  [/window/, 'How many windows?', [['Trim or frame boards', function (n, w) { return w ? up1(w * 1.15) : n * 16; }, 'ft'], ['Weatherstripping', function (n, w) { return w ? up1(w * 1.05) : n * 14; }, 'ft'], ['Window caulk', function (n) { return part(n / 3); }], ['Screws', .5, 'box'], ['Wood glue', .5], ['Sandpaper', .5, 'pack'], ['Paint or sealer', 1]], ['Table saw', 'Sander', 'Tape measure', 'Caulk gun', 'Drill']],
   [/threshold/, '', [['Door threshold', 1], ['Door sweep', 1], ['Weatherstripping', 17, 'ft'], ['Outdoor caulk', 1]], ['Drill', 'Hacksaw', 'Caulk gun']],
-  [/\bdoor/, 'How many doors?', [['Door', function (n) { return n; }], ['Door knob', function (n) { return n; }], ['Hinges', function (n) { return n; }, 'pack'], ['Shims', function (n) { return up1(n / 3); }, 'pack'], ['Door trim', function (n) { return n * 34; }, 'ft'], ['Finish nails', 1, 'box'], ['Wood filler', 1]], ['Drill', 'Level', 'Hammer', 'Saw', 'Wood chisel']],
-  [/\broof/, 'How many square feet of roof?', [['Roof coating, two coats', function (n) { return up1(n * .03); }, 'gal'], ['Lap sealant', function (n) { return up1(n / 300); }], ['Seam tape', 1, 'roll'], ['Roof cleaner', 1]], ['Extension ladder', 'Roller and long pole', 'Push broom', 'Caulk gun']],
-  [/vapor/, 'How many square feet?', [['6-mil plastic', function (n) { return up1(n * 1.15); }, 'sq ft'], ['Seam tape', function (n) { return up1(n / 500); }, 'roll'], ['Ground stakes', 1, 'pack']], ['Utility knife', 'Respirator', 'Knee pads']],
-  [/belly|insulation/, 'How many square feet?', [['Floor insulation', function (n) { return up1(n * 1.05); }, 'sq ft'], ['Belly wrap', function (n) { return up1(n * 1.1); }, 'sq ft'], ['Belly wrap tape', function (n) { return up1(n / 300); }, 'roll'], ['Spray adhesive', 1], ['Staples', 1, 'box'], ['Trash bags, heavy', 1, 'box']], ['Staple gun', 'Respirator', 'Coveralls and gloves', 'Utility knife']],
-  [/skirting/, 'How many feet around?', [['Plywood, outdoor', function (n) { return up1(n / 8); }, 'sheet'], ['2x4s, treated, 8 ft', function (n) { return up1(n * 3 / 8); }], ['Outdoor screws', function (n) { return up1(n / 80); }, 'box'], ['Outdoor paint or sealer', function (n) { return up1(n / 60); }, 'gal'], ['Foundation vents', function (n) { return up1(n / 25); }]], ['Circular saw', 'Drill', 'Tape measure', 'Shovel']],
+  [/\bdoor/, 'How many doors?', [['Door', function (n) { return n; }], ['Door frame', function (n) { return n; }], ['Door knob', function (n) { return n; }], ['Hinges', function (n) { return n; }, 'pack'], ['Shims', function (n) { return part(n / 3); }, 'pack'], ['Door trim', function (n) { return n * 34; }, 'ft'], ['Finish nails', .5, 'box'], ['Wood filler', .5]], ['Drill', 'Level', 'Hammer', 'Saw', 'Wood chisel']],
+  [/\broof/, 'How many square feet of roof?', [['Roof coating, two coats', function (n) { return up1(n * .03); }, 'gal'], ['Lap sealant', function (n) { return part(n / 300); }], ['Seam tape', 1, 'roll'], ['Roof cleaner', 1]], ['Extension ladder', 'Roller and long pole', 'Push broom', 'Caulk gun']],
+  [/vapor/, 'How many square feet?', [['6-mil plastic', function (n) { return up1(n * 1.15); }, 'sq ft'], ['Seam tape', function (n) { return part(n / 500); }, 'roll'], ['Ground stakes', 1, 'pack']], ['Utility knife', 'Respirator', 'Knee pads']],
+  [/belly|insulation/, 'How many square feet?', [['Floor insulation', function (n) { return up1(n * 1.05); }, 'sq ft'], ['Belly wrap', function (n) { return up1(n * 1.1); }, 'sq ft'], ['Belly wrap tape', function (n) { return part(n / 300); }, 'roll'], ['Spray adhesive', 1], ['Staples', 1, 'box'], ['Trash bags, heavy', 1, 'box']], ['Staple gun', 'Respirator', 'Coveralls and gloves', 'Utility knife']],
+  [/skirting/, 'How many feet around?', [['Plywood, outdoor', function (n) { return up1(n / 8); }, 'sheet'], ['2x4s, treated, 8 ft', function (n) { return up1(n * 3 / 8); }], ['Outdoor screws', function (n) { return part(n / 80); }, 'box'], ['Outdoor paint or sealer', function (n) { return up1(n / 60); }, 'gal'], ['Foundation vents', function (n) { return up1(n / 25); }]], ['Circular saw', 'Drill', 'Tape measure', 'Shovel']],
   [/soil|enzyme|weed/, 'How many square feet?', [['Treatment for the ground', 1, 'gal']], ['Pump sprayer', 'Respirator', 'Coveralls and gloves']],
   [/floor/, 'How many square feet?', [['Flooring', function (n) { return up1(n * 1.1); }, 'sq ft'], ['Underlayment', function (n) { return up1(n * 1.05); }, 'sq ft'], ['Transition strips', 2], ['Spacers', 1, 'pack'], ['Floor patch', 1]], ['Flooring install kit', 'Saw', 'Utility knife', 'Knee pads']],
-  [/\btrim|mou?lding|baseboard/, 'How many feet?', [['Trim or baseboard', function (n) { return up1(n * 1.1); }, 'ft'], ['Finish nails', 1, 'box'], ['Paintable caulk', function (n) { return up1(n / 80); }], ['Wood filler', 1]], ['Miter saw', 'Nail gun', 'Caulk gun', 'Tape measure']],
-  [/paint/, 'How many square feet of wall?', [['Paint, two coats', function (n) { return up1(n * 2 / 350); }, 'gal'], ['Primer', function (n) { return up1(n / 300); }, 'gal'], ['Roller covers', 1, 'pack'], ['Painter\'s tape', function (n) { return up1(n / 400); }, 'roll'], ['Drop cloth', 1], ['Paintable caulk', 1]], ['Roller and tray', 'Angled brush', 'Step ladder']],
-  [/ceiling|\bwalls?\b|drywall|repair broken/, 'How many square feet?', [['Drywall, 4x8', function (n) { return up1(n * 1.1 / 32); }, 'sheet'], ['Drywall screws', function (n) { return up1(n / 300); }, 'box'], ['Joint compound', function (n) { return up1(n / 450); }], ['Joint tape', function (n) { return up1(n / 400); }, 'roll'], ['Primer', function (n) { return up1(n / 300); }, 'gal'], ['Sandpaper', 1, 'pack']], ['Drill', 'Taping knives', 'Utility knife', 'Step ladder']]
+  [/\btrim|mou?lding|baseboard/, 'How many feet?', [['Trim or baseboard', function (n) { return up1(n * 1.1); }, 'ft'], ['Finish nails', .5, 'box'], ['Paintable caulk', function (n) { return up1(n / 80); }], ['Wood filler', .5]], ['Miter saw', 'Nail gun', 'Caulk gun', 'Tape measure']],
+  [/paint/, 'How many square feet of wall?', [['Paint, two coats', function (n) { return up1(n * 2 / 350); }, 'gal'], ['Primer', function (n) { return part(n / 300); }, 'gal'], ['Roller covers', 1, 'pack'], ['Painter\'s tape', function (n) { return up1(n / 400); }, 'roll'], ['Drop cloth', 1], ['Paintable caulk', 1]], ['Roller and tray', 'Angled brush', 'Step ladder']],
+  [/ceiling|\bwalls?\b|drywall|sheet ?rock|repair broken/, 'How many square feet?', [['Drywall, 4x8', function (n) { return up1(n * 1.1 / 32); }, 'sheet'], ['Drywall screws', function (n) { return part(n / 300); }, 'box'], ['Joint compound', function (n) { return part(n / 450); }], ['Joint tape', function (n) { return part(n / 400); }, 'roll'], ['Primer', function (n) { return part(n / 300); }, 'gal'], ['Sandpaper', .5, 'pack']], ['Drill', 'Taping knives', 'Utility knife', 'Step ladder']]
 ];
-function kitFor(t) { t = String(t || '').toLowerCase(); return /^(purchase|buy) |\(sell\)|^sort |^move (tools|both)|^go through|^retrieve/.test(t) ? null : KITS.filter(function (k) { return k[0].test(t); })[0] || null; }
+function kitFor(t) { t = String(t || '').toLowerCase(); return /^(purchase|buy|find the|check|measure) |\(sell\)|^sort |^move (tools|both)|^go through|^retrieve|^prep (the )?walls/.test(t) ? null : KITS.filter(function (k) { return k[0].test(t); })[0] || null; }
 function kitCard(p, j, x) {
   var q = PJ.kq, k = kitFor((x || j).n), f = el('div', { class: 'form kit', style: 'margin-top:12px' }), out = el('div', {}); p.appendChild(f); q.a = q.a || {}; q.f = q.f || {};
-  f.appendChild(el('p', { class: 'ask', style: 'margin:8px 0 0' }, 'Do you have these, or do you need to buy them?')); f.appendChild(el('p', { class: 'hint', style: 'margin:0' }, 'It\'s the usual list for this kind of job, so measure before you buy.'));
-  function amount(l) { var v = typeof l[1] === 'function' ? l[1](Number(q.n) > 0 ? Number(q.n) : 1) : l[1]; return Math.round(v * 100) / 100; }
-  var there = {}; partsOf(j).forEach(function (y) { there[y.n.toLowerCase()] = 1; });
+  f.appendChild(el('p', { class: 'ask', style: 'margin:8px 0 0' }, 'Do you have these, or do you need to buy them?')); f.appendChild(el('p', { class: 'hint', style: 'margin:0' }, 'It\'s the usual list for this kind of job, so measure before you buy. Put only what this job uses. Half a box is .5, and the list adds up your jobs.'));
+  var me = x || j, sz = SIZES.filter(function (y) { return y[0].test(me.n.toLowerCase()); })[0], win = /window/i.test(me.n) && !/covering|curtain|blind|a\/?c\b/i.test(me.n), sbox = el('div', {}); q.z = q.z || readSizes(me.notes);
+  function sizeNames() { if (!win) return sz ? sz[1] : []; var l = [], c = Math.min(8, Math.max(1, Number(q.n) || 1)); for (var i = 1; i <= c; i++) l.push('Window ' + i + ', width x height'); return l.concat(['Frame depth', 'Inner pane size']); }
+  function around() { if (!win) return 0; var t = 0, c = Math.min(8, Math.max(1, Number(q.n) || 1)); for (var i = 1; i <= c; i++) { var m = inches(q.z['Window ' + i + ', width x height']); if (!m) return 0; t += 2 * (m[0] + m[1]) / 12; } return t; }
+  function amount(l) { var v = typeof l[1] === 'function' ? l[1](Number(q.n) > 0 ? Number(q.n) : 1, around()) : l[1]; return Math.round(v * 100) / 100; }
+  var there = {}; (x && x !== j ? PJ.d.items.filter(function (y) { return y.jobs.indexOf(x.id) >= 0; }) : partsOf(j)).forEach(function (y) { there[y.n.toLowerCase()] = 1; });
   var rows = k[2].map(function (l, n) { return { key: 'p' + n, l: l, n: l[0], unit: l[2] || 'each' }; }).concat(k[3].map(function (n, i) { return { key: 't' + i, l: [n, 1], n: n, unit: 'each', tool: true }; })).filter(function (r) { return !there[r.n.toLowerCase()]; });
-  if (k[1]) { var i = fieldJ(f, k[1], q, 'n', { inputmode: 'decimal' }); i.oninput = function () { q.n = i.value; draw(); }; }
+  var where = place(me.pl || (parent2(me) || {}).pl); if (k[1]) { var i = fieldJ(f, where && /^How many (windows|doors|detectors|outlets|lights)\?$/.test(k[1]) ? k[1].replace('?', '') + ' in ' + where.n + '?' : k[1], q, 'n', { inputmode: 'decimal' }); i.oninput = function () { q.n = i.value; sizes(); draw(); }; }
+  f.appendChild(sbox); function sizes() { sbox.textContent = ''; var l = sizeNames(); if (!l.length) return; var d = foldJ(sbox, 'sz' + me.id, 'Sizes (optional)', win || /\bdoor/i.test(me.n)); d.appendChild(el('p', { class: 'hint', style: 'margin:0' }, win ? 'In inches, like 24 x 36. With every window filled in, the boards are figured from your sizes.' : 'They go in Notes, and on what you buy.')); l.forEach(function (n) { fieldJ(d, n, q.z, n, { maxlength: 60 }).addEventListener('change', draw); }); } sizes();
   if (!x) whichTask(f, j, q); f.appendChild(out);
   function draw() {
     out.textContent = '';
@@ -1965,7 +2032,9 @@ function kitCard(p, j, x) {
     l.forEach(function (r) {
       var d = el('div', { style: 'border-top:1px solid var(--line);padding:10px 0' }), v = q.f[r.key] = q.f[r.key] || {}, g = el('div', { class: r.tool ? 'pick' : 'three', role: 'group', 'aria-label': r.n, style: 'margin:6px 0 0' }), u = r.unit === 'each' ? '' : ' ' + r.unit; out.appendChild(d);
       d.appendChild(el('div', { style: 'font-weight:650' }, r.n + (r.tool ? '' : amount(r.l) > 1 || u ? ' (' + amount(r.l) + u + ')' : '')));
-      var own = PJ.own && !q.a[r.key] ? likeJ(r.n, PJ.own) : []; if (own.length) d.appendChild(el('div', { class: 'soft' }, 'You may already have: ' + own.slice(0, 2).map(whereIs).join('; ')));
+      if (!r.tool) { var ot = PJ.d.items.filter(function (y) { return y.n.toLowerCase() === r.n.toLowerCase() && (toBuy(y) || y.st === 'Bought') && y.jobs.indexOf(me.id) < 0 && y.jobs.length; })[0]; if (ot && !FITS.test(r.n)) d.appendChild(el('div', { class: 'soft' }, toBuy(ot) ? 'Already on your list for ' + forWhat(ot) + '. Put what this job needs and they add up.' : 'You bought this for ' + forWhat(ot) + (ot.on ? ', ' + dayName(ot.on) : '') + '. Check what\'s left.')); }
+      if (r.n === 'Door frame') d.appendChild(el('div', { class: 'soft' }, 'Skip it if the old frame is good, or if you buy a prehung door. That comes in its frame. Wall depth decides which one fits.'));
+      var own = !q.a[r.key] ? ownLike(r.n) : []; if (own.length) d.appendChild(el('div', { class: 'soft' }, 'You may already have: ' + own.slice(0, 2).map(whereIs).join('; ')));
       [['have', 'Have it'], r.tool ? ['borrow', 'Borrow it'] : null, ['need', 'Need to buy'], ['no', 'Don\'t need']].filter(Boolean).forEach(function (y) { g.appendChild(el('button', { type: 'button', 'aria-label': y[1] + ': ' + r.n, 'aria-pressed': String(q.a[r.key] === y[0]), on: function () { q.a[r.key] = y[0]; draw(); } }, y[1])); }); d.appendChild(g);
       if (q.a[r.key] !== 'need') return;
       var t = el('div', { class: 'two' }); d.appendChild(t); if (!v.own) v.qty = amount(r.l); fieldJ(t, 'How many' + (u ? ',' + u : '') + '?', v, 'qty', { inputmode: 'decimal' }).addEventListener('input', function () { v.own = true; }); fieldJ(t, 'Price' + (u ? ' per ' + r.unit : ' each'), v, 'price', MONEY); fieldJ(d, 'Which store? (optional)', v, 'where', { maxlength: 120 });
@@ -1976,17 +2045,33 @@ function kitCard(p, j, x) {
     if (k[1] && !(Number(q.n) > 0)) { say('Put the number in first.'); return; }
     var open = rows.filter(function (r) { return !q.a[r.key]; }); if (open.length) { say('Still need an answer for ' + names3(open) + '.'); return; }
     var bad = rows.filter(function (r) { return q.a[r.key] === 'need' && q.f[r.key].where && String(q.f[r.key].price || '').trim() === ''; })[0]; if (bad) { say('Put a price in for ' + bad.n + ', or clear the store.'); return; }
-    var send = rows.filter(function (r) { return q.a[r.key] !== 'no'; }).map(function (r) { var v = q.f[r.key], o = { n: r.n, unit: r.unit, qty: q.a[r.key] === 'need' ? v.qty : amount(r.l) }; if (r.tool) o.tool = true; if (q.a[r.key] === 'have') o.have = true; else if (q.a[r.key] === 'borrow') o.borrow = true; else if (String(v.price || '').trim() !== '') { o.price = v.price; o.where = v.where || ''; } return o; });
-    if (!send.length) { shut(); return; } say('Saving ' + send.length + '. This takes a bit.'); sendJ({ do: 'paste', rows: send, jobs: x ? [x.id] : jobsFor(q, j), tap: q.tap }, this, function () { PJ.form = ''; PJ.kq = null; });
+    var send = rows.filter(function (r) { return q.a[r.key] !== 'no'; }).map(function (r) { var v = q.f[r.key], o = { n: r.n, unit: r.unit, qty: q.a[r.key] === 'need' ? v.qty : amount(r.l) }; if (r.tool) o.tool = true; else { var sp = specFor(r.n, me.n, sizeNames(), q.z, r.key === 'p0'); if (sp) o.spec = sp; } if (q.a[r.key] === 'have') o.have = true; else if (q.a[r.key] === 'borrow') o.borrow = true; else if (String(v.price || '').trim() !== '') { o.price = v.price; o.where = v.where || ''; } return o; });
+    if (!send.length) { shut(); return; } say('Saving ' + send.length + '. This takes a bit.'); var to = x ? [x.id] : jobsFor(q, j), nt = to.length === 1 && to[0] === me.id ? putSizes(me.notes, sizeNames(), q.z) : null, o2 = { do: 'paste', rows: send, jobs: to, tap: q.tap }; if (nt !== null && nt !== (me.notes || '')) o2.notes = nt; sendJ(o2, this, function () { PJ.form = ''; PJ.kq = null; });
   }, 'go'], ['Not now', shut]]);
   function shut() { PJ.shut[(x || j).id + 'kit'] = 1; PJ.form = ''; PJ.kq = null; drawPj(); }
 }
+/** Sizes are plain lines in Notes, like "Wall depth: 4 1/2". */
+function readSizes(t) { var o = {}; String(t || '').split(/\n/).forEach(function (l) { var m = l.match(/^([^:]{2,40}):\s*(.*)$/); if (m) o[m[1].trim()] = m[2].trim(); }); return o; }
+function putSizes(t, names, z) {
+  var l = String(t || '').split(/\n/); names.forEach(function (n) { var v = String(z[n] || '').trim(), i = l.map(function (y) { return y.split(':')[0].trim(); }).indexOf(n); if (i >= 0) l[i] = n + ': ' + v; else if (v) l.push(n + ': ' + v); });
+  return l.join('\n').replace(/^\n+/, '');
+}
+/** "24 x 36", with fractions, in inches. */
+function inches(t) { var m = String(t || '').replace(/["\u201d]|in\b\.?/g, '').match(/^\s*(\d+(?:\.\d+)?)(?:\s+(\d+)\/(\d+))?\s*[x\u00d7]\s*(\d+(?:\.\d+)?)(?:\s+(\d+)\/(\d+))?\s*$/i); if (!m) return null; return [Number(m[1]) + (m[2] ? m[2] / m[3] : 0), Number(m[4]) + (m[5] ? m[5] / m[6] : 0)]; }
+/** What the sizes mean for one thing you're buying. */
+function specFor(item, job, names, z, first) {
+  var want = item === 'Door' ? /^(Opening|Door,|Thickness|Hinges|Swings)/ : item === 'Door frame' ? /^(Opening|Wall depth|Hinges|Swings)/ : first ? /./ : /^$/;
+  return names.filter(function (n) { return want.test(n) && String(z[n] || '').trim(); }).map(function (n) { return n.replace(', width x height', '') + ' ' + z[n].trim(); }).join(', ').slice(0, 300);
+}
 function kitOpen(id) { PJ.form = 'kit' + id; PJ.kq = { id: id, n: '', ats: [], tap: tapNo() }; }
 /** A task with its own kind of work, like a detector inside a Safety project. The ready-made steps don't count. */
-function ownKit(j, x) { var k = kitFor(x.n), t = x.n.toLowerCase(); return j === x ? k : k && k !== kitFor(j.n) && !PLANS.some(function (y) { return y[1].some(function (z) { return z.toLowerCase() === t; }); }) ? k : null; }
+function ownKit(j, x) { var k = kitFor(x.n), t = x.n.toLowerCase(); if (j === x || !k) return k; if (PLANS.some(function (y) { return y[1].some(function (z) { return z.toLowerCase() === t; }); })) return null; return k !== kitFor(j.n) || !PJ.d.items.some(function (y) { return !y.tool && y.jobs.indexOf(j.id) >= 0; }) ? k : null; }
 
 /** The usual tasks for each kind of job, in order. */
 var PLANS = [
+  [/^(take (out|down|up)|remove|tear|pull (out|down)|demo).*(wall|ceiling|drywall|sheet ?rock|cabinet|floor|door|trim)/, ['Turn off the power and water to that spot', 'Cover the floor and close off the room', 'Take it out in pieces and bag it', 'Pull the old screws and nails', 'Look for leaks, rot and bad wiring']],
+  [/^prep .*(prim|paint)/, ['Tape the joints', 'First coat of mud', 'Second coat', 'Sand it smooth', 'Wipe off the dust']],
+  [/^prep .*wall/, ['Fix the studs that are bad', 'Finish the wiring and plumbing in the wall', 'Put in the insulation', 'Mark the studs']],
   [/extinguisher/, ['Check that the gauge is in the green', 'Pick a spot by the way out, not right next to the stove', 'Find a stud and put up the bracket', 'Hang it and show everybody where it is']],
   [/smoke/, ['Pick the spots, 10 feet or more from the stove', 'Mount them', 'Test them']],
   [/\bco2? (detector|alarm|sensor)|carbon/, ['Pick the spots: near the bedrooms, 15 feet or more from anything that burns gas', 'Mount them', 'Test them']],
@@ -2019,14 +2104,14 @@ var PLANS = [
   [/floor/, ['Measure the rooms', 'Take up the old floor', 'Fix soft spots and level it', 'Let the new flooring sit inside for two days', 'Lay the underlayment', 'Lay the floor', 'Put in the transitions and trim']],
   [/\btrim|mou?lding|baseboard/, ['Measure every wall', 'Paint or finish the trim', 'Cut it', 'Nail it up', 'Fill and caulk']],
   [/paint/, ['Patch and sand', 'Clean the walls', 'Tape and cover', 'Prime', 'First coat', 'Second coat', 'Clean up']],
-  [/ceiling|\bwalls?\b|drywall|repair broken/, ['Fix any leaks and wiring first', 'Take out what\'s damaged', 'Hang the drywall', 'Tape and first coat of mud', 'Second coat', 'Sand', 'Prime']]
+  [/ceiling|\bwalls?\b|drywall|sheet ?rock|repair broken/, ['Fix any leaks and wiring first', 'Take out what\'s damaged', 'Hang the drywall', 'Tape and first coat of mud', 'Second coat', 'Sand', 'Prime']]
 ];
-function planFor(t) { t = String(t || '').toLowerCase(); return kitFor(t) || /move all|cabinet/.test(t) ? PLANS.filter(function (k) { return k[0].test(t); })[0] || null : null; }
+function planFor(t) { t = String(t || '').toLowerCase(); return kitFor(t) || /move all|cabinet|^prep /.test(t) ? PLANS.filter(function (k) { return k[0].test(t); })[0] || null : null; }
 /** The usual tasks inside a subproject. */
 var SUBS = [
   [/safety/, ['Install the smoke detector', 'Install the CO detector', 'Mount the fire extinguisher']],
-  [/dishwasher/, ['Run the dishwasher circuit', 'Rough in the sink plumbing for it', 'Install the dishwasher']],
-  [/microwave|hood/, ['Run the circuit for it', 'Install the microwave or hood']],
+  [/dishwasher/, ['Run the circuit for it', 'Rough in the plumbing for it', 'Set the dishwasher in and hook it up']],
+  [/microwave|hood/, ['Run the circuit for it', 'Mount the microwave or hood']],
   [/vanity|sink/, ['Rough in the sink plumbing', 'Install the vanity and sink']],
   [/cabinet|counter/, ['Move any switches or outlets', 'Move the cabinets', 'Install the new countertops']],
   [/window/, ['Finish the window frames', 'Hang the inner window panes', 'Seal and caulk the windows']],
@@ -2035,9 +2120,9 @@ var SUBS = [
   [/belly|insulation/, ['Fix leaks and ducts first', 'Take out the old insulation', 'Put in the new insulation', 'Close up the belly wrap']],
   [/skirting/, ['Build the skirting frame', 'Put up the skirting panels', 'Add vents and an access door']],
   [/ground|soil|vapor/, ['Weed control', 'Treat the soil', 'Lay the vapor barrier']],
-  [/ceiling/, ['Find and fix the leak', 'Take down the damaged ceiling', 'Hang the new ceiling', 'Paint the ceiling']],
+  [/ceiling/, ['Find and fix the leak', 'Take down the damaged ceiling', 'Hang the new ceiling drywall', 'Paint the ceiling']],
   [/floor/, ['Take up the old floor', 'Fix soft spots in the floor', 'Lay the new floor', 'Put in the trim']],
-  [/\bwalls?\b|drywall/, ['Finish any wiring in the walls', 'Hang the drywall', 'Paint the walls']],
+  [/\bwalls?\b|drywall|sheet ?rock/, ['Take out the old drywall', 'Prep the walls for drywall', 'Hang the new drywall', 'Prep the drywall for primer', 'Paint the walls']],
   [/shel(f|v)|closet|pantry/, ['Clean out the space', 'Build the shelves', 'Put everything back']],
   [/bath|shower|\btub\b/, ['Find and fix any leaks', 'Update the plumbing', 'Update the outlets and lights', 'Finish the walls and floor', 'Install the vanity and sink']],
   [/paint/, ['Patch the walls', 'Paint the walls']]
@@ -2067,7 +2152,7 @@ function stepsBox(box, x) {
 var SIZES = [
   [/threshold/, ['Door width', 'Gap', 'Threshold depth']], [/window/, ['Window 1, width x height', 'Window 2, width x height', 'Frame depth', 'Inner pane size']],
   [/\bdoor/, ['Opening, width x height', 'Door, width x height', 'Thickness', 'Wall depth', 'Hinges on (left or right)', 'Swings (in or out)']], [/floor/, ['Room, length x width', 'Closet, length x width', 'Doorways', 'What\'s under it now']],
-  [/\bwalls?\b|paint|drywall/, ['Room, length x width', 'Ceiling height', 'Doors and windows', 'Color']], [/ceiling/, ['Length x width', 'Damaged area', 'What it\'s made of']], [/\btrim|mou?lding|baseboard/, ['Feet around the room', 'Height', 'Style']],
+  [/\bwalls?\b|paint|drywall|sheet ?rock/, ['Room, length x width', 'Ceiling height', 'Doors and windows', 'Color']], [/ceiling/, ['Length x width', 'Damaged area', 'What it\'s made of']], [/\btrim|mou?lding|baseboard/, ['Feet around the room', 'Height', 'Style']],
   [/vanity|sink/, ['Space, width x depth', 'Height', 'Drain, from the wall and floor', 'Water lines']], [/counter/, ['Length x depth', 'Sink cutout', 'Thickness']], [/cabinet/, ['Wall length', 'Uppers', 'Bases']], [/dishwasher|microwave|hood/, ['Opening, width x height x depth', 'Outlet spot', 'Brand and model']],
   [/shel(f|v)|closet|cubby|liner/, ['Width x depth', 'Height', 'How many shelves']], [/circuit|power to|switch|outlet/, ['Feet of wire', 'Breaker size', 'Panel brand', 'Wire size there now']], [/duct/, ['Duct size across', 'Feet needed', 'How many joints']],
   [/filter/, ['Filter size']], [/skirting/, ['Feet around', 'Height, high side', 'Height, low side']], [/vapor|soil|weed|insulation|belly|roof/, ['Length x width']], [/a\/?c\b/, ['Window opening, width x height']], [/mirror|medicine/, ['Width x height', 'Stud spots']]
@@ -2112,9 +2197,10 @@ function prName(n) { return { 1: 'Urgent', 2: 'High', 3: 'Medium', 4: 'Low' }[n]
 
 // ---- every price saved for one item
 function openPrices(x) {
+  x = whole(x);
   if (PJ.pr && PJ.pr.id === x.id) { PJ.pr = null; drawPj(); return; }
   var pr = PJ.pr = { id: x.id, list: null, err: '', edit: '' }; drawPj();
-  run('prices', { id: x.id }, function (r) { pr.list = r.prices; pr.stores = r.stores; if (PJ.pr === pr) drawPj(); }, function (e) { pr.err = clean(e); if (PJ.pr === pr) drawPj(); });
+  run('prices', { id: x.id, ids: idsOf(x) }, function (r) { pr.list = r.prices; pr.stores = r.stores; if (PJ.pr === pr) drawPj(); }, function (e) { pr.err = clean(e); if (PJ.pr === pr) drawPj(); });
 }
 var SITES = [['KSL Classifieds', 'https://classifieds.ksl.com/search/keyword/'], ['Home Depot', 'https://www.homedepot.com/s/'], ['Lowe\'s', 'https://www.lowes.com/search?searchTerm='], ['Amazon', 'https://www.amazon.com/s?k='], ['Walmart', 'https://www.walmart.com/search?q='], ['Harbor Freight', 'https://www.harborfreight.com/search?q='], ['Facebook Marketplace', 'https://www.facebook.com/marketplace/search/?query=']];
 /** A couple of plain words for a search box: sizes, rooms and fine print come off. */
@@ -2122,63 +2208,79 @@ function lookFor(n) { return String(n).replace(/\(.*?\)/g, ' ').split(',')[0].re
 /** Opens each store already searching for it. Coming back, the price box is ready with that store in it. */
 function lookUp(c, x, pr) {
   if (pr.words === undefined) pr.words = lookFor(x.n); var i = fieldJ(c, 'Look it up', pr, 'words', { maxlength: 80 }), g = el('div', { class: 'acts' }); c.appendChild(g);
-  SITES.forEach(function (s) { var a = el('a', { target: '_blank', rel: 'noopener noreferrer', class: 'site' }, s[0]); function aim() { var t = (pr.words || x.n).trim(); a.href = s[1] + (/\/$/.test(s[1]) ? encodeURIComponent(t.replace(/\//g, ' ')).replace(/%20/g, s[0] === 'KSL Classifieds' ? '+' : '%20') : encodeURIComponent(t)); } aim(); i.addEventListener('input', aim); a.addEventListener('click', function () { pr.edit = 'new'; pr.q = { where: s[0], pack: 1, tap: tapNo() }; setTimeout(drawPj, 400); }); g.appendChild(a); });
+  SITES.forEach(function (s) { var a = el('a', { target: '_blank', rel: 'noopener noreferrer', class: 'site' }, s[0]); function aim() { var t = (pr.words || x.n).trim(); a.href = s[1] + (/\/$/.test(s[1]) ? encodeURIComponent(t.replace(/\//g, ' ')).replace(/%20/g, s[0] === 'KSL Classifieds' ? '+' : '%20') : encodeURIComponent(t)); } aim(); i.addEventListener('input', aim); a.addEventListener('click', function () { var pk = pr.edit === 'new' && pr.q && pr.q.pick; if (pk) pr.q.where = pr.q.where || s[0]; else pr.q = { where: s[0], pack: 1, tap: tapNo() }; pr.edit = 'new'; setTimeout(drawPj, 400); }); g.appendChild(a); });
 }
+/** The form for the exact one: a new line, or the one already picked. */
+function pickForm(y) { return y ? { pid: y.id, where: y.where, price: y.price, pack: y.pack, url: y.url, pick: true, more: { title: y.name, brand: y.brand, model: y.model, color: y.color, size: y.size, feat: y.feat } } : { pack: 1, pick: true, tap: tapNo(), more: {} }; }
+function openPick(x) { x = whole(x); PJ.pr = null; openPrices(x); PJ.pr.edit = 'new'; PJ.pr.q = pickForm(pickOf(x)); drawPj(); }
 function priceBox(box, x) {
-  var pr = PJ.pr; if (!pr || pr.id !== x.id) return; var c = el('div', { class: 'form', style: 'margin:10px 0' }); box.appendChild(c);
+  var pr = PJ.pr; if (!pr || pr.id !== whole(x).id) return; x = whole(x); var c = el('div', { class: 'form', style: 'margin:10px 0' }); box.appendChild(c);
   if (pr.err || !pr.list) { c.appendChild(el('p', { class: pr.err ? 'warn' : 'soft', style: 'margin-top:8px' }, pr.err || 'Getting the prices from Notion.')); return; }
-  function save(o, b, then) { o.do = 'price'; o.id = x.id; sendJ(o, b, function (r) { if (r.prices) pr.list = r.prices; pr.edit = ''; if (then && r.prices) { r.said = ''; then(); } }); }
-  function fields(q, fresh) { if (fresh) { fieldJ(c, 'Where?', q, 'where', { maxlength: 120, placeholder: 'Store, or who\'s selling it', list: 'storeList' }); var dl = el('datalist', { id: 'storeList' }); (pr.stores || []).forEach(function (n) { dl.appendChild(el('option', { value: n })); }); c.appendChild(dl); } var t = el('div', { class: 'two' }); c.appendChild(t); fieldJ(t, 'Price, before tax', q, 'price', MONEY); fieldJ(t, 'For how many?', q, 'pack', { inputmode: 'decimal' }); var u = fieldJ(c, 'Link (optional)', q, 'url', { type: 'url', placeholder: 'Paste the link from the store' }); if (!fresh) return; if (q.more) c.appendChild(el('p', { class: 'soft', id: 'linkGot' }, [q.more.brand, q.more.title, q.more.model ? 'Model ' + q.more.model : ''].filter(String).join(', ')));
-    actJ(c, [['Fill it in from the link', function () { var b = this; if (!/^https?:\/\/\S+$/i.test((q.url || '').trim())) { say('Paste the link first.'); return; } say('Reading the link.'); call('proj', { do: 'link', url: q.url.trim(), tap: tapNo() }, b, function (r) { var z = r.found; q.more = { title: z.title, brand: z.brand, model: z.model }; q.where = z.store; if (z.price !== null) q.price = z.price; drawPj(); say(z.price !== null ? 'Filled in. Check that the price matches the page.' : z.title ? 'Got the name' + (z.model ? ' and model' : '') + '. That store wouldn\'t show the price, so type it in.' : 'That store wouldn\'t open. Type the price in and the link still saves.'); }); }]]); }
-  var l = pr.list.slice().sort(function (a, b) { return a.each - b.each; }), low = l.length ? l[0].each : null; if (x.store !== null && (low === null || x.store < low)) low = x.store;
+  function save(o, b, then) { o.do = 'price'; o.id = x.id; o.ids = idsOf(x); sendJ(o, b, function (r) { if (r.prices) pr.list = r.prices; pr.edit = ''; if (then && r.prices) { r.said = ''; then(); } }); }
+  function fields(q, fresh) { if (fresh) { fieldJ(c, 'Where?', q, 'where', { maxlength: 120, placeholder: 'Store, or who\'s selling it', list: 'storeList' }); var dl = el('datalist', { id: 'storeList' }); (pr.stores || []).forEach(function (n) { dl.appendChild(el('option', { value: n })); }); c.appendChild(dl); } var t = el('div', { class: 'two' }); c.appendChild(t); fieldJ(t, 'Price, before tax', q, 'price', MONEY); fieldJ(t, 'For how many?', q, 'pack', { inputmode: 'decimal' }); var u = fieldJ(c, 'Link (optional)', q, 'url', { type: 'url', placeholder: 'Paste the link from the store' }); if (!fresh) return;
+    actJ(c, [['Fill it in from the link', function () { var b = this; if (!/^https?:\/\/\S+$/i.test((q.url || '').trim())) { say('Paste the link first.'); return; } say('Reading the link.'); call('proj', { do: 'link', url: q.url.trim(), tap: tapNo() }, b, function (r) { var z = r.found; q.more = q.more || {}; ['title', 'brand', 'model'].forEach(function (k) { if (z[k]) q.more[k] = z[k]; }); if (z.store) q.where = z.store; if (z.price !== null) q.price = z.price; drawPj(); say(z.price !== null ? 'Filled in. Check that the price matches the page.' : z.title ? 'Got the name' + (z.model ? ' and model' : '') + '. That store wouldn\'t show the price, so type it in.' : 'That store wouldn\'t open. Type the price in and the link still saves.'); }); }]]);
+    q.more = q.more || {}; var md = q.pick ? c : foldJ(c, 'more' + x.id, 'Make, model and details (optional)', !!q.more.title), m2 = el('div', { class: 'two' }); md.appendChild(m2); fieldJ(m2, 'Make', q.more, 'brand', { maxlength: 120 }); fieldJ(m2, 'Model', q.more, 'model', { maxlength: 120 }); fieldJ(m2, 'Color', q.more, 'color', { maxlength: 120 }); fieldJ(m2, 'Type or size', q.more, 'size', { maxlength: 200, placeholder: 'Like #8 x 3 in, deck' }); fieldJ(md, 'Name on the package', q.more, 'title', { maxlength: 300 });
+    var fl = el('label', {}, 'Features'), fa = el('textarea', { rows: 3, maxlength: 1000 }); fa.value = q.more.feat || ''; fa.oninput = function () { q.more.feat = fa.value; }; fl.appendChild(fa); md.appendChild(fl); }
+  var l = pr.list.slice().sort(function (a, b) { return (a.price === null) - (b.price === null) || a.each - b.each; }), low = l.length && l[0].price !== null ? l[0].each : null; if (x.store !== null && (low === null || x.store < low)) low = x.store;
   if (!l.length) c.appendChild(el('p', { class: 'soft', style: 'margin-top:8px' }, 'No prices saved yet.' + (x.store !== null ? ' The store price is ' + near2(x.store) + '.' : '')));
-  l.forEach(function (y) {
+  if (!(pr.edit === 'new' && pr.q.pick)) l.forEach(function (y) {
     var days = y.on ? Math.round((new Date(S.today) - new Date(y.on)) / 864e5) : null, best = y.each === low, open = pr.edit === y.id, d = el('div', { style: 'border-top:1px solid var(--line);padding:4px 0' }); c.appendChild(d);
     var r = el('button', { type: 'button', class: 'pline', 'aria-expanded': String(open), on: function () { pr.edit = open ? '' : y.id; pr.q = { price: y.price, pack: y.pack, url: y.url }; drawPj(); } }); d.appendChild(r);
-    r.appendChild(el('span', { style: best ? 'font-weight:650' : '' }, (y.where || 'No store') + (best ? ', best price' : ''))); r.appendChild(el('span', { style: 'flex:none;' + (best ? 'font-weight:650' : '') }, near2(y.each)));
-    if (days === null || days > 45) d.appendChild(el('p', { class: 'hint', style: 'margin:0 0 4px' }, days === null ? 'No date on this one, so check it.' : 'From ' + dayName(y.on) + ', so check it again.'));
+    r.appendChild(el('span', { style: best ? 'font-weight:650' : '' }, (y.where || 'No store') + (y.pick ? ', your pick' : '') + (best ? ', best price' : ''))); r.appendChild(el('span', { style: 'flex:none;' + (best ? 'font-weight:650' : '') }, y.price === null ? 'No price' : near2(y.each)));
+    if (y.price !== null && (days === null || days > 45)) d.appendChild(el('p', { class: 'hint', style: 'margin:0 0 4px' }, days === null ? 'No date on this one, so check it.' : 'From ' + dayName(y.on) + ', so check it again.'));
     if (!open) return;
-    var b = []; if (y.title) b.push(y.title); if (y.pack > 1 || y.off || y.ship) b.push(near2(y.price) + (y.pack > 1 ? ' for ' + y.pack : '') + (y.off ? ', less ' + Math.round(y.off * 100) + '%' : '') + (y.ship ? ', plus ' + near2(y.ship) + ' shipping' : '')); if (days !== null && days <= 45) b.push(days < 1 ? 'Checked today' : 'Checked ' + dayName(y.on)); if (b.length) d.appendChild(el('p', { class: 'soft' }, b.join(' \u00b7 ')));
+    var b = []; if (y.title) b.push(y.title); if (y.color) b.push(y.color); if (y.size) b.push(y.size); if (y.model) b.push('Model ' + y.model); if (y.pack > 1 || y.off || y.ship) b.push(near2(y.price) + (y.pack > 1 ? ' for ' + y.pack : '') + (y.off ? ', less ' + Math.round(y.off * 100) + '%' : '') + (y.ship ? ', plus ' + near2(y.ship) + ' shipping' : '')); if (days !== null && days <= 45) b.push(days < 1 ? 'Checked today' : 'Checked ' + dayName(y.on)); if (b.length) d.appendChild(el('p', { class: 'soft' }, b.join(' \u00b7 ')));
     if (web(y.url)) d.appendChild(outA('See it', web(y.url)));
-    var keep = c, q = pr.q; c = d; fields(q); c = keep; actJ(d, [['Save', function () { save({ pid: y.id, price: q.price, pack: q.pack, url: q.url }, this); }, 'go'], ['Not there anymore', function () { save({ pid: y.id, gone: true }, this); }, 'link', 'Not there anymore: ' + (y.where || near2(y.each))]]);
+    var keep = c, q = pr.q; c = d; fields(q); c = keep; actJ(d, [y.pick ? ['Not this one', function () { save({ pid: y.id, pick: false }, this); }, '', 'Not this one: ' + (y.where || near2(y.each))] : ['Get this one', function () { pr.edit = 'new'; pr.q = pickForm(y); drawPj(); }, '', 'Get this one: ' + (y.where || near2(y.each))], ['Save', function () { save({ pid: y.id, price: q.price, pack: q.pack, url: q.url }, this); }, 'go'], ['Not there anymore', function () { save({ pid: y.id, gone: true }, this); }, 'link', 'Not there anymore: ' + (y.where || near2(y.each))]]);
   });
-  if (pr.edit !== 'new') lookUp(c, x, pr);
-  if (pr.edit === 'new') { fields(pr.q, true); actJ(c, [['Save', function () { var q = pr.q; var was = low; save({ price: q.price, pack: q.pack, url: q.url, where: q.where, more: q.more, tap: q.tap }, this, function () { var each = Math.min.apply(null, pr.list.map(function (z) { return z.each; })); say(was === null ? 'Saved.' : each < was ? 'Cheaper by ' + near2(was - each) + ' each. That\'s your new best price.' : 'Saved. ' + near2(was) + ' is still the best price.'); }); }, 'go'], ['Never mind', function () { pr.edit = ''; drawPj(); }]]); }
+  if (pr.edit !== 'new' || pr.q.pick && !pr.q.pid) lookUp(c, x, pr);
+  if (pr.edit === 'new' && pr.q.pick) { fields(pr.q, true); actJ(c, [['Save my pick', function () { var q = pr.q, o = { pick: true, pack: q.pack, url: q.url || '', where: q.where || '', more: q.more, tap: q.tap }; if (String(q.price === undefined || q.price === null ? '' : q.price).trim()) o.price = q.price; if (q.pid) o.pid = q.pid; if (!o.where && !q.more.brand && !q.more.title && !q.more.model && o.price === undefined) { say('Put in the store or what it is.'); return; } var b = this; o.do = 'price'; o.id = x.id; o.ids = idsOf(x); sendJ(o, b, function (r) { var on = whole(PJ.d.items.filter(function (z) { return z.id === x.id; })[0] || x), g = jobsShop(on); PJ.pr = null; PJ.it[x.id] = true; r.said = g && tab === 'shop' ? 'It\'s on Shopping now, under ' + pickOf(on).where + '.' : r.said; }); }, 'go'], ['Never mind', function () { PJ.pr = null; drawPj(); }]]); }
+  else if (pr.edit === 'new') { fields(pr.q, true); actJ(c, [['Save', function () { var q = pr.q; var was = low; save({ price: q.price, pack: q.pack, url: q.url, where: q.where, more: q.more, tap: q.tap }, this, function () { var each = Math.min.apply(null, pr.list.map(function (z) { return z.each; })); say(was === null ? 'Saved.' : each < was ? 'Cheaper by ' + near2(was - each) + ' each. That\'s your new best price.' : 'Saved. ' + near2(was) + ' is still the best price.'); }); }, 'go'], ['Never mind', function () { pr.edit = ''; drawPj(); }]]); }
   else actJ(c, [['Add a price', function () { pr.edit = 'new'; pr.q = { pack: 1, tap: tapNo() }; drawPj(); }, 'go'], ['Close', function () { PJ.pr = null; drawPj(); }]]);
 }
 
 /** Everything the house needs, most urgent first, against the money you've set aside. */
+/** Picked, with a store: it's decided, so it goes on Shopping. Anything else is still a hunt. */
+function jobsShop(x) { var y = pickOf(x); return !!(y && y.where && toBuy(x) && (x.jobs.length ? x.jobs.map(job).some(liveJob) : x.list === 'Upgrade')); }
 function buyPage(top) {
-  function rank(x) { var l = x.jobs.map(job).filter(function (y) { return y && y.st !== 'Complete' && y.st !== 'On Hold' && (!y.up || (job(y.up) || {}).st !== 'On Hold' && (job(y.up) || {}).st !== 'Complete'); }); return { x: x, n: l.length, pr: Math.min.apply(null, l.map(function (y) { return y.pr || (y.up && job(y.up).pr) || 9; }).concat(9)) }; }
-  var parts = PJ.d.items.filter(toBuy).map(rank).filter(function (r) { return r.n; }).sort(function (a, b) { return a.pr - b.pr || b.n - a.n || (planOf(a.x) || 1e9) - (planOf(b.x) || 1e9) || (a.x.n < b.x.n ? -1 : 1); }), p = el('section', { id: 'projParts' }), ups = PJ.d.items.filter(function (x) { return x.list === 'Upgrade' && !x.jobs.length && toBuy(x); }).sort(function (a, b) { return (planOf(a) || 1e9) - (planOf(b) || 1e9); }).map(function (x) { return { x: x, n: 0, pr: 10 }; }); top.appendChild(p);
-  p.appendChild(el('h2', { style: 'margin-bottom:4px' }, 'To buy for the house')); if (!parts.length) p.appendChild(el('p', { class: 'soft' }, 'Nothing right now. Anything a project needs that you don\'t have shows up here.'));
-  var sum = 0, no = 0; parts.forEach(function (r) { var c = planOf(r.x); if (c === null) no++; else sum += c; }); if (parts.length) p.appendChild(el('p', { class: 'tot' }, (sum ? 'About ' + near2(sum) + ' for all of it, with tax.' : 'No prices yet.') + (no && sum ? ' That leaves out ' + no + ' with no price.' : '')));
+  function rank(x) { var l = x.jobs.map(job).filter(liveJob); return { x: x, n: l.length, pr: Math.min.apply(null, l.map(function (y) { return y.pr || (y.up && job(y.up).pr) || 9; }).concat(9)) }; }
+  var shop = joined(PJ.d.items.filter(toBuy)).filter(jobsShop), parts = joined(PJ.d.items.filter(toBuy)).filter(function (x) { return !jobsShop(x); }).map(rank).filter(function (r) { return r.n; }).sort(function (a, b) { return a.pr - b.pr || b.n - a.n || (planOf(a.x) || 1e9) - (planOf(b.x) || 1e9) || (a.x.n < b.x.n ? -1 : 1); }), p = el('section', { id: 'projParts' }), ups = PJ.d.items.filter(function (x) { return x.list === 'Upgrade' && !x.jobs.length && toBuy(x) && !jobsShop(x); }).sort(function (a, b) { return (planOf(a) || 1e9) - (planOf(b) || 1e9); }).map(function (x) { return { x: x, n: 0, pr: 10 }; }); top.appendChild(p);
+  p.appendChild(el('h2', { style: 'margin-bottom:4px' }, 'To buy for the house')); p.appendChild(el('p', { class: 'hint', style: 'margin:0 0 4px' }, 'Still hunting: thrift, classifieds, wherever it turns up. Pick the exact one and a store and it moves to Shopping.')); if (!parts.length) p.appendChild(el('p', { class: 'soft' }, 'Nothing right now. Anything a project needs that you don\'t have shows up here.'));
+  var sum = 0, no = 0, set = 0; shop.forEach(function (x) { set += planOf(x) || 0; }); parts.forEach(function (r) { var c = planOf(r.x); if (c === null) no++; else sum += c; }); if (parts.length) p.appendChild(el('p', { class: 'tot' }, (sum ? 'About ' + near2(sum) + ' for all of it, with tax.' : 'No prices yet.') + (no && sum ? ' That leaves out ' + no + ' with no price.' : ''))); if (shop.length) p.appendChild(el('button', { type: 'button', class: 'link', on: function () { go('list'); } }, 'Picked and on Shopping: ' + shop.length + (set ? ', about ' + about(set) : '')));
   var c = PJ.d.cash, pay = S.paydays.filter(function (d) { return d > S.today; })[0] || '', live = c && (!c.end || c.end > S.today), got = 0;
   if (live) PJ.d.items.forEach(function (x) { if (x.st === 'Bought' && x.on && x.on >= c.from && (x.jobs.length || x.list === 'Upgrade')) got += x.paid || 0; });
   if (PJ.form === 'cash') { var f = el('div', { class: 'form', style: 'margin:8px 0' }), q = PJ.cq; p.appendChild(f); fieldJ(f, 'How much can you spend on the house' + (pay ? ' before payday, ' + dayName(pay) + '?' : '?'), q, 'amt', MONEY); actJ(f, [['Save', function () { sendJ({ do: 'cash', amt: q.amt, end: pay, tap: q.tap }, this, function () { PJ.form = ''; }); }, 'go'], ['Never mind', function () { PJ.form = ''; drawPj(); }]]); }
   else {
     if (live) p.appendChild(el('p', { style: 'margin:0' }, near2(Math.max(0, c.amt - got)) + ' left of the ' + near2(c.amt) + ' you set aside' + (c.end ? ' until ' + dayName(c.end) : '') + '.' + (got > c.amt ? ' You\'re ' + near2(got - c.amt) + ' over.' : '')));
     else if (parts.length) p.appendChild(el('p', { class: 'hint', style: 'margin:0' }, c ? 'A new paycheck started. Set what you can spend and this shows what it covers.' : 'Set what you can spend and this shows what it covers.'));
-    if (parts.length || live) actJ(p, [[live ? 'Change the amount' : 'Set what I can spend', function () { PJ.form = 'cash'; PJ.cq = { amt: live ? c.amt : '', tap: tapNo() }; drawPj(); }, live ? '' : 'go']]);
+    if (live && set) p.appendChild(el('p', { class: 'hint', style: 'margin:0' }, 'What you picked on Shopping takes ' + near2(set) + ' of that first.')); if (parts.length || live) actJ(p, [[live ? 'Change the amount' : 'Set what I can spend', function () { PJ.form = 'cash'; PJ.cq = { amt: live ? c.amt : '', tap: tapNo() }; drawPj(); }, live ? '' : 'go']]);
   }
-  var left = live ? c.amt - got : 0, yes = [], wait = [], blank = []; parts.forEach(function (r) { var k = planOf(r.x); if (k === null) blank.push(r); else if (live && k <= left) { left -= k; yes.push(r); } else wait.push(r); });
+  var left = live ? c.amt - got - set : 0, yes = [], wait = [], blank = []; parts.forEach(function (r) { var k = planOf(r.x); if (k === null) blank.push(r); else if (live && k <= left) { left -= k; yes.push(r); } else wait.push(r); });
   var fits = {}; ups.forEach(function (r) { var k = planOf(r.x); if (live && k !== null && k <= left) { left -= k; fits[r.x.id] = 1; } });
   function rows(name, l) { if (!l.length) return; if (name) p.appendChild(el('p', { class: 'daylabel' }, name)); l.forEach(function (r) { itemRow(p, r.x, (r.n > 1 ? 'For ' + r.n + ' tasks' : forWhat(r.x)) + (r.pr === 1 ? ', urgent' : '')); }); }
   if (live) { rows('That covers', yes); rows('Has to wait', wait); } else rows('', wait); rows('Needs a price', blank);
   if (ups.length) { p.appendChild(el('p', { class: 'daylabel' }, 'Upgrades you want')); p.appendChild(el('p', { class: 'hint', style: 'margin:0 0 4px' }, 'These come after what the house needs, and they aren\'t in the total above.')); ups.forEach(function (r) { itemRow(p, r.x, live ? (fits[r.x.id] ? 'Your money covers it' : 'Has to wait') : ''); }); }
+  var later = joined(PJ.d.items.filter(toBuy)).filter(function (x) { return x.jobs.length && !jobsShop(x) && !parts.some(function (r) { return r.x === x; }) && x.jobs.some(function (y) { y = job(y); return y && !isOver(y); }); }).sort(function (a, b) { return a.n < b.n ? -1 : 1; });
+  if (later.length) { var ld = foldJ(p, 'later', 'For work that\'s on hold (' + later.length + ')'); later.forEach(function (x) { itemRow(ld, x, forWhat(x)); }); }
   var done = PJ.d.items.filter(function (x) { return x.st === 'Bought' && (x.jobs.length || x.list === 'Upgrade'); }).sort(function (a, b) { return a.on < b.on ? 1 : -1; }); if (parts.length) listTools(p, parts.map(function (r) { return r.x; }), { list: 'Shopping' });
   if (done.length) { var d = foldJ(p, 'bought', 'Bought (' + done.length + ')'), pl = 0, pd = 0, k = 0; done.forEach(function (x) { if (x.plan && x.paid !== null) { pl += x.plan; pd += x.paid; k++; } }); if (k) d.appendChild(el('p', { class: 'tot' }, 'Planned ' + near2(pl) + ', paid ' + near2(pd) + ', ' + howClose({ plan: pl, paid: pd }) + '.')); done.forEach(function (x) { itemRow(d, x, forWhat(x)); }); }
 }
 /** Regular shopping, like soap and dog food. It has nothing to do with the house projects. Soonest first. */
 function regular(x) { return !x.jobs.length && x.list !== 'Upgrade' && x.list !== 'Project'; }
+/** One group per store, from the exact ones you picked. */
+function byStore(box, list) {
+  var g = {}; list.forEach(function (x) { var y = pickOf(x), k = y && y.where || ''; (g[k] = g[k] || []).push(x); });
+  Object.keys(g).sort(function (a, b) { return !a - !b || (a < b ? -1 : 1); }).forEach(function (k) { var t = 0; g[k].forEach(function (x) { t += planOf(x) || 0; }); box.appendChild(el('p', { class: 'daylabel' }, (k || 'Any store') + (t ? ', about ' + about(t) : ''))); g[k].forEach(function (x) { itemRow(box, x, regular(x) ? '' : forWho(x)); }); });
+}
 function shopPage(top) {
   function card(name) {
-    var all = PJ.d.items.filter(function (x) { return regular(x) && x.list === name; }), need = all.filter(toBuy).sort(function (a, b) { var p = a.need || '9', r = b.need || '9'; return p < r ? -1 : p > r ? 1 : a.n < b.n ? -1 : 1; }), got = all.filter(function (x) { return !toBuy(x); }).sort(function (a, b) { return a.on < b.on ? 1 : -1; }), c = el('section', { id: 'list' + name }), wk = plusDays(S.today, 7), sum = 0, no = 0, last = ''; top.appendChild(c); c.appendChild(el('h2', { style: 'margin-bottom:4px' }, name));
+    var all = PJ.d.items.filter(function (x) { return regular(x) && x.list === name; }), need = all.filter(toBuy).concat(name === 'Shopping' ? joined(PJ.d.items.filter(toBuy)).filter(jobsShop) : []).sort(function (a, b) { var p = a.need || '9', r = b.need || '9'; return p < r ? -1 : p > r ? 1 : a.n < b.n ? -1 : 1; }), got = all.filter(function (x) { return !toBuy(x); }).sort(function (a, b) { return a.on < b.on ? 1 : -1; }), c = el('section', { id: 'list' + name }), wk = plusDays(S.today, 7), sum = 0, no = 0, last = ''; top.appendChild(c); c.appendChild(el('h2', { style: 'margin-bottom:4px' }, name));
     need.forEach(function (x) { var k = planOf(x); if (k === null) no++; else sum += k; }); if (!need.length) c.appendChild(el('p', { class: 'soft' }, 'Nothing on it right now.')); else if (sum) c.appendChild(el('p', { class: 'tot' }, 'About ' + near2(sum) + ' for all of it, with tax.' + (no ? ' That leaves out ' + no + ' with no price.' : '')));
-    addItem(c, { list: name });
-    need.forEach(function (x) { var g = !x.need ? 'No date' : x.need < S.today ? 'Past the day you needed it' : x.need <= wk ? 'Need this week' : 'Later'; if (g !== last && (last || g !== 'No date')) c.appendChild(el('p', { class: 'daylabel' }, g)); last = g; itemRow(c, x); }); listTools(c, need, { list: name });
+    addItem(c, { list: name }); var picked = need.some(function (x) { return (pickOf(x) || {}).where; }), so = { by: PJ.buyBy || (picked ? 'store' : 'day') }; if (need.length > 1 && picked) pickJ(c, 'Sort by', [['store', 'Store'], ['day', 'Day you need it']], so, 'by', function () { PJ.buyBy = so.by; drawPj(); }); if (so.by === 'store') byStore(c, need);
+    else need.forEach(function (x) { var g = !x.need ? 'No date' : x.need < S.today ? 'Past the day you needed it' : x.need <= wk ? 'Need this week' : 'Later'; if (g !== last && (last || g !== 'No date')) c.appendChild(el('p', { class: 'daylabel' }, g)); last = g; itemRow(c, x, regular(x) ? '' : forWho(x)); }); listTools(c, need, { list: name });
     if (got.length) { var d = foldJ(c, 'got' + name, 'Got (' + got.length + ')'); got.forEach(function (x) { itemRow(d, x); }); }
   }
+  var hs = joined(PJ.d.items.filter(toBuy)).filter(function (x) { return x.jobs.length && x.jobs.map(job).some(liveJob) && !jobsShop(x); }).length; if (hs) top.appendChild(el('button', { type: 'button', class: 'link', style: 'margin-top:8px', on: function () { go('shop'); } }, 'Still hunting for ' + hs + (hs === 1 ? ' thing' : ' things') + ' for the house, on To buy'));
   card('Shopping'); otherLists().forEach(card);
 }
 /** Same thing, next time. It keeps its saved prices. */
@@ -2195,13 +2297,14 @@ function foundCard(top) {
   c.appendChild(el('div', { id: 'fOut' })); fillF();
 }
 function fillF() {
-  var q = PJ.f, box = $('fOut'); if (!q || !box) return; box.textContent = ''; var price = q.price === '' || q.price === undefined ? null : Number(String(q.price).replace(/[$,\s]/g, '')), said = (q.what || '').trim(), item = q.id && PJ.d.items.filter(function (x) { return x.id === q.id; })[0];
+  var q = PJ.f, box = $('fOut'); if (!q || !box) return; box.textContent = ''; var price = q.price === '' || q.price === undefined ? null : Number(String(q.price).replace(/[$,\s]/g, '')), said = (q.what || '').trim(), item = q.id && PJ.d.items.filter(function (x) { return x.id === q.id; })[0]; if (item) item = whole(item);
   function p(t, cls) { box.appendChild(el('p', { class: cls || '', style: 'margin-top:10px' }, t)); }
   if (said) {
-    var hits = item ? [item] : likeJ(said, PJ.d.items.filter(toBuy)), have = PJ.own ? likeJ(said, PJ.own) : [];
+    var hits = item ? [item] : joined(likeJ(said, PJ.d.items.filter(toBuy))), have = PJ.own ? likeJ(said, PJ.own) : [];
     if (hits.length) { p(item ? 'This is the one on your list:' : 'You\'re looking for this. Tap it if it\'s the one:', 'ask'); actJ(box, hits.map(function (x) { return [x.n + ', ' + forWhat(x), function () { q.id = q.id === x.id ? '' : x.id; q.keep = !!q.id && x.list === 'Upgrade'; if (q.id && x.room) q.room = x.room; fillF(); }]; })).childNodes.forEach(function (b, i) { b.setAttribute('aria-pressed', q.id === hits[i].id); }); }
+    if (item && item.rows) p('This covers ' + item.rows.length + ' jobs: ' + item.jobs.map(function (y) { return job(y).n; }).join(', ') + '. Put in what you paid for all of it.');
     if (item && price !== null && !isNaN(price)) {
-      var n = item.qty || 1, base = item.store !== null ? item.store * n : null; if (base !== null) p('New at the store it\'s ' + near2(base) + '. ' + (price < base ? 'This saves you ' + near2(base - price) + '.' : price > base ? 'This is ' + near2(price - base) + ' more.' : 'Same price.') + (n > 1 ? ' That\'s for all ' + n + '.' : ''));
+      var n = buyQty(item), base = item.store !== null ? item.store * n : null; if (base !== null) p('New at the store it\'s ' + near2(base) + '. ' + (price < base ? 'This saves you ' + near2(base - price) + '.' : price > base ? 'This is ' + near2(price - base) + ' more.' : 'Same price.') + (n > 1 ? ' That\'s for all ' + n + '.' : ''));
       var pl = planOf(item); if (pl !== null) p('You planned on ' + near2(pl) + ' with tax. ' + (price < pl ? 'This is ' + near2(pl - price) + ' under.' : price > pl ? 'This is ' + near2(price - pl) + ' over.' : 'Right on.'));
       if (item.most && price > item.most) p('That\'s over the ' + near2(item.most) + ' you said you\'d pay.', 'warn'); if (item.spec && !regular(item)) p('Check the fit: ' + item.spec);
     }
@@ -2221,7 +2324,7 @@ function fillF() {
   if ((q.id || q.to) && !(item && regular(item))) { var k = el('button', { type: 'button', class: 'wide', style: 'margin-top:12px', 'aria-pressed': !!q.keep, on: function () { q.keep = !q.keep; fillF(); } }, (q.keep ? '\u2713 ' : '') + 'Add it to my inventory'); box.appendChild(k); if (q.keep) pickJ(box, 'Which room?', roomList(), q, 'room'); }
   function send(go) { return function () {
     if (!said) { say('Say what it is first.'); return; } if (price === null || isNaN(price)) { say('Put the price in. Use 0 if it\'s free.'); return; } if (!q.id && !q.to) { say('Pick what it\'s for.'); return; }
-    var o = { do: 'found', tap: q.tap, go: go, id: q.id || '', n: said, price: q.price, where: q.where || '', keep: go === 'got' && !!q.keep, room: q.keep || !q.id ? q.room || '' : '' }; if (q.store !== undefined && q.store !== '') o.store = q.store; if (!q.id) { if (/^job:/.test(q.to)) o.jobs = jobsFor(q, job(q.to.slice(4))); else o.list = q.to.slice(5); if (q.kind) o.tool = true; }
+    var o = { do: 'found', tap: q.tap, go: go, id: q.id || '', n: said, price: q.price, where: q.where || '', keep: go === 'got' && !!q.keep, room: q.keep || !q.id ? q.room || '' : '' }; if (item && item.rows && go === 'got') o.ids = idsOf(item); if (q.store !== undefined && q.store !== '') o.store = q.store; if (!q.id) { if (/^job:/.test(q.to)) o.jobs = jobsFor(q, job(q.to.slice(4))); else o.list = q.to.slice(5); if (q.kind) o.tool = true; }
     sendJ(o, this, function (r) { PJ.f = null; var x = !r.all && r.items[0]; if (go === 'got' && x && x.reps.length) PJ.old = { id: x.reps[0], by: x.n }; });
   }; }
   actJ(box, [['Got it', send('got'), 'go'], item && toBuy(item) || !item ? ['Save for later', send('later')] : null, [q.row ? 'Never mind' : 'Pass', function () { PJ.f = null; drawPj(); }]]);
