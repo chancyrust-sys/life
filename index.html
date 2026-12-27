@@ -272,7 +272,7 @@ label input,label select{margin-top:4px;color:var(--ink);font-size:17px}
 
 <script>
 var $ = function (id) { return document.getElementById(id); };
-var PAGE = '6.5', NEEDS = '5.1';    // this page, and the oldest script it works with
+var PAGE = '6.6', NEEDS = '5.2';    // this page, and the oldest script it works with
 var S = null, N = null, trip = null, form = { kind: '', place: '', other: false }, day = '', side = '', tab = 'home', kid = 0, week = { home: 0, work: 0 }, both = false, WEEKS = 26, more = false, ask = '', sure = '', many = '', busy = false, times = false, noting = false, queue = load(), sending = false, toastT, link = get('li_link');
 
 function get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
@@ -1400,7 +1400,7 @@ function inJ() { return SECT[tab] === 'proj'; }
 function typingJ() { var a = document.activeElement; return a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && inJ() && $('tab-' + tab).contains(a); }
 function openJ() {
   drawPj(); if (PJ.busy) return; PJ.busy = true; PJ.err = '';
-  run('projects', {}, function (r) { PJ.busy = false; PJ.d = r; tidyJ(); if (!typingJ()) drawPj(); if (!PJ.own) run('own', {}, function (o) { PJ.own = o; if (PJ.f) fillF(); else if (!typingJ()) drawPj(); }, function (e) { PJ.ownErr = clean(e); if (PJ.f) fillF(); }); },
+  run('projects', {}, function (r) { PJ.busy = false; PJ.d = r; tidyJ(); if (!typingJ()) drawPj(); if (!PJ.own) run('own', {}, function (o) { PJ.own = o.list || o; PJ.gap = o.gap || ''; if (PJ.f) fillF(); else if (!typingJ()) drawPj(); }, function (e) { PJ.ownErr = clean(e); if (PJ.f) fillF(); }); },
     function (e) { PJ.busy = false; var m = clean(e); PJ.err = /doesn't have/.test(m) ? 'The script needs its update first. Paste the newest code, then deploy a new version.' : noSignal(m) ? 'No signal, so this can\'t load.' : m; drawPj(); });
 }
 /** Puts what came back where it belongs, so the whole list doesn't have to load again. */
@@ -1442,8 +1442,10 @@ function roomList() { return [['', 'No room']].concat(PJ.d.rooms.map(function (r
 function actJ(box, list) { var g = el('div', { class: 'acts' }); list.forEach(function (x) { if (x) g.appendChild(el('button', { type: 'button', class: x[2] || '', 'aria-label': x[3] || x[0], on: x[1] }, x[0])); }); box.appendChild(g); return g; }
 function foldJ(box, key, title, open) { var d = el('details', { class: 'later' }); d.open = PJ.fold[key] === undefined ? !!open : PJ.fold[key]; d.ontoggle = function () { PJ.fold[key] = d.open; }; d.appendChild(el('summary', {}, title)); box.appendChild(d); return d; }
 
+/** Something you own and where it was last listed. */
+function whereIs(y) { var at = y.box || rooms(y.rooms); return y.n + (at && y.n.indexOf(at) < 0 ? ' (' + at + ')' : ''); }
 // matching what you typed to what you already have or need. Plain words, so "vanity sink" finds "Vanity (48 in)".
-var SMALL = /^(a|an|the|and|or|for|of|to|in|on|with|w|new|used|old|nice|good|bedroom|bathroom|bed|room|inch|ft|each)$/;
+var SMALL = /^(a|an|the|and|or|for|of|to|in|on|with|w|new|used|old|nice|good|bedroom|bathroom|bed|room|box|set|inch|ft|each)$/;
 function wordsJ(t) { return String(t || '').toLowerCase().replace(/[^a-z0-9\/]+/g, ' ').trim().split(' ').filter(function (w) { return w.length > 1 && !SMALL.test(w); }).map(function (w) { return w.length > 3 ? w.replace(/ies$/, 'y').replace(/(sh|ch|x|ss)es$/, '$1').replace(/([^s])s$/, '$1') : w; }); }
 var SAME = [['couch', 'sofa', 'loveseat', 'sectional'], ['fridge', 'refrigerator'], ['tv', 'television'], ['stove', 'range', 'oven'], ['ac', 'conditioner'], ['drywall', 'sheetrock']];
 function kin(a, b) { return a === b || SAME.some(function (g) { return g.indexOf(a) >= 0 && g.indexOf(b) >= 0; }); }
@@ -1536,7 +1538,7 @@ function itemRow(box, x, also) {
   if (x.notes) i.appendChild(el('div', { class: 'said soft' }, x.notes));
   if (web(x.url)) i.appendChild(outA('See it', web(x.url)));
   actJ(i, [toBuy(x) ? ['Got it', function () { PJ.f = { id: x.id, what: x.n, room: x.room, price: '', keep: x.list === 'Upgrade', row: true }; PJ.paste = null; drawPj(); window.scrollTo(0, 0); $('fPrice').focus(); }, '', 'Got it: ' + x.n] : null, toBuy(x) ? ['Already have it', function () { sendJ({ do: 'item', id: x.id, st: 'Have It' }, this); }, '', 'Already have it: ' + x.n] : ['Still need it', function () { sendJ({ do: 'item', id: x.id, st: 'Researching', paid: '' }, this); }, '', 'Still need it: ' + x.n], ['Change', function () { PJ.edit = x.id; PJ.ed = { n: x.n, qty: x.qty, unit: x.unit || 'each', store: x.store, spec: x.spec, most: x.most, old: x.old, room: x.room, reps: x.reps[0] || '', url: x.url, paid: x.paid }; drawPj(); }, 'link', 'Change ' + x.n]]);
-  if (toBuy(x) && PJ.own) { var have = likeJ(x.n, PJ.own).filter(function (y) { return x.reps.indexOf(y.id) < 0; }); if (have.length && x.list !== 'Upgrade') i.appendChild(el('p', { class: 'hint' }, 'In your inventory: ' + have.map(function (y) { return y.n + (rooms(y.rooms) && y.n.indexOf(rooms(y.rooms)) < 0 ? ', ' + rooms(y.rooms) : ''); }).join('; ') + '.')); }
+  if (toBuy(x) && PJ.own) { var have = likeJ(x.n, PJ.own).filter(function (y) { return x.reps.indexOf(y.id) < 0; }); if (have.length && x.list !== 'Upgrade') i.appendChild(el('p', { class: 'hint' }, 'You may already have: ' + have.map(whereIs).join('; ') + '.')); }
   box.appendChild(r);
 }
 function itemForm(box, x) {
@@ -1547,7 +1549,7 @@ function itemFields(f, q, up) {
   fieldJ(f, 'What is it?', q, 'n', { maxlength: 150 }); var t = el('div', { class: 'two' }); f.appendChild(t);
   if (!up) { fieldJ(t, 'How many?', q, 'qty', { inputmode: 'decimal' }); pickJ(t, 'Counted by', unitList(), q, 'unit'); fieldJ(f, 'Store price for one, before tax', q, 'store', MONEY); fieldJ(f, 'Size or type (optional)', q, 'spec', { maxlength: 300 }); return; }
   fieldJ(t, 'Most I\'d pay', q, 'most', MONEY); fieldJ(t, 'Could sell the old one for', q, 'old', MONEY); pickJ(f, 'Room', roomList(), q, 'room');
-  pickJ(f, 'What does it replace?', [['', 'Nothing']].concat((PJ.own || []).slice().sort(function (a, b) { return a.n < b.n ? -1 : 1; }).map(function (y) { return [y.id, y.n]; })), q, 'reps'); fieldJ(f, 'What has to fit? Width, depth, doorway', q, 'spec', { maxlength: 300 }); fieldJ(f, 'Link (optional)', q, 'url', { type: 'url' });
+  pickJ(f, 'What does it replace?', [['', 'Nothing']].concat((PJ.own || []).filter(function (y) { return !y.box; }).sort(function (a, b) { return a.n < b.n ? -1 : 1; }).map(function (y) { return [y.id, y.n]; })), q, 'reps'); fieldJ(f, 'What has to fit? Width, depth, doorway', q, 'spec', { maxlength: 300 }); fieldJ(f, 'Link (optional)', q, 'url', { type: 'url' });
 }
 function addItem(box, to) {
   var key = to.job || to.list; if (PJ.form !== 'add' + key) { box.appendChild(el('button', { type: 'button', class: 'wide', style: 'margin-top:12px', on: function () { PJ.form = 'add' + key; PJ.add = { unit: 'each', qty: '1', tap: tapNo() }; drawPj(); } }, to.job ? 'Add a part' : to.list === 'Upgrade' ? 'Add an upgrade' : 'Add to ' + to.list)); return; }
@@ -1619,8 +1621,9 @@ function fillF() {
       var n = item.qty || 1, base = item.store !== null ? item.store * n : null; if (base !== null) p('New at the store it\'s ' + near2(base) + '. ' + (price < base ? 'This saves you ' + near2(base - price) + '.' : price > base ? 'This is ' + near2(price - base) + ' more.' : 'Same price.') + (n > 1 ? ' That\'s for all ' + n + '.' : ''));
       if (item.most && price > item.most) p('That\'s over the ' + near2(item.most) + ' you said you\'d pay.', 'warn'); if (item.spec) p('Check the fit: ' + item.spec);
     }
-    if (have.length) p('You already have: ' + have.map(function (y) { return y.n + (rooms(y.rooms) && y.n.indexOf(rooms(y.rooms)) < 0 ? ', ' + rooms(y.rooms) : ''); }).join('; ') + '.');
-    else if (!PJ.own) p(PJ.ownErr ? 'Your inventory couldn\'t be checked. ' + PJ.ownErr : 'Checking your inventory.', 'soft');
+    if (have.length) p('You may already have: ' + have.map(whereIs).join('; ') + '.');
+    if (PJ.gap) p('House Inventory couldn\'t be checked. ' + PJ.gap, 'soft');
+    if (!PJ.own) p(PJ.ownErr ? 'Your inventory couldn\'t be checked. ' + PJ.ownErr : 'Checking your inventory.', 'soft');
   }
   if (price > 0) {
     var pay = S.paydays.filter(function (d) { return d > S.today; })[0], due = S.bills.filter(function (b) { return !pay || b.due < pay; }), sum = due.reduce(function (a, b) { return a + (Number(b.amount) || 0); }, 0), hot = jobsOpen().filter(function (j) { return j.pr === 1; }), left = 0, no = 0; hot.forEach(function (j) { var s = sums(j); left += s.left; if (s.none || s.unpriced) no++; });
