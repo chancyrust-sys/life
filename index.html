@@ -57,6 +57,10 @@ div.nest{margin-left:14px;padding-left:12px;border-left:2px solid var(--line)}
 .ln:first-of-type{border-top:0}
 .ln>button:first-child,.ln>div{flex:1;min-width:0;display:flex;gap:10px;align-items:flex-start;text-align:left;border:0;padding:11px 0;overflow-wrap:anywhere;border-radius:0}
 .ln .sy{flex:none;width:24px;text-align:center;font-size:19px;line-height:1.25}
+.seven{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin:4px 0 8px}
+.seven button{min-width:0;min-height:44px;padding:0;font-size:15px;color:var(--soft)}
+.seven button[aria-pressed=true]{background:var(--go);border-color:var(--go);color:var(--go-ink);font-weight:650}
+.seven button:disabled{opacity:.45}
 .ln .off{color:var(--soft)}
 .ln .cut{text-decoration:line-through}
 .ln .dots3{border:0;min-width:44px;color:var(--soft);padding:0}
@@ -269,6 +273,7 @@ label input,label select{margin-top:4px;color:var(--ink);font-size:17px}
   <div id="tab-list" hidden></div>
   <div id="tab-prov" hidden></div>
   <div id="tab-bujo" hidden></div>
+  <div id="tab-routines" hidden></div>
   <div id="tab-bills" hidden>
   <div id="needMoney"></div>
 
@@ -294,7 +299,7 @@ label input,label select{margin-top:4px;color:var(--ink);font-size:17px}
 
 <script>
 var $ = function (id) { return document.getElementById(id); };
-var PAGE = '8.2', NEEDS = '6.7';    // this page, and the oldest script it works with
+var PAGE = '8.3', NEEDS = '6.8';    // this page, and the oldest script it works with
 var S = null, N = null, trip = null, form = { kind: '', place: '', other: false }, day = '', side = '', tab = 'home', kid = 0, week = { home: 0, work: 0 }, both = false, WEEKS = 26, more = false, ask = '', sure = '', many = '', busy = false, times = false, noting = false, queue = load(), sending = false, toastT, link = get('li_link');
 
 function get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
@@ -334,7 +339,7 @@ function show(s) {
   s.problems.forEach(function (p) { n.appendChild(el('p', { class: 'note' }, p + '. Details are in the Life Intel Log.')); });
   if (day && day < s.today) day = side = '';
   strip(); drawDay();
-  bills(); drawTrip(); drawTimes(); appts(); drawTabs(); if (tab === 'do') drawO(); if (tab === 'over') drawAll(); if (tab === 'bujo') openB(true); else if (tab === 'journal') drawJ(); else if (inJ() && !PJ.d) openJ();
+  bills(); drawTrip(); drawTimes(); appts(); drawTabs(); if (tab === 'do') drawO(); if (tab === 'over') drawAll(); if (tab === 'bujo') openB(true); else if (tab === 'routines') { drawRt(); loadRt(); } else if (tab === 'journal') drawJ(); else if (inJ() && !PJ.d) openJ();
   $('ver').textContent = 'App ' + PAGE + ', script ' + s.version;
 }
 
@@ -359,7 +364,7 @@ function drawSub() {
 }
 
 // ---- four sections, each with its own row of pages
-var SECT = { home: 'family', over: 'family', appts: 'family', 'do': 'family', work: 'work', bujo: 'bujo', journal: 'bujo', jobs: 'proj', ups: 'proj', shop: 'proj', list: 'proj', bills: 'money', prov: 'money' }, lastIn = get('li_last') || {};
+var SECT = { home: 'family', over: 'family', appts: 'family', 'do': 'family', work: 'work', bujo: 'bujo', routines: 'bujo', journal: 'bujo', jobs: 'proj', ups: 'proj', shop: 'proj', list: 'proj', bills: 'money', prov: 'money' }, lastIn = get('li_last') || {};
 tab = lastIn.now && SECT[lastIn.now] ? lastIn.now : 'home';
 if (tab === 'prov') tab = 'bills';
 function go(to, k) {
@@ -374,7 +379,7 @@ function go(to, k) {
   if (to === 'over') drawAll();
   redraw(); window.scrollTo(0, 0);
   if (to === 'prov') { drawP(); if (!P.list) loadP(); }
-  if (to === 'bujo') openB(again);
+  if (to === 'bujo') openB(again); if (to === 'routines') { RT.q = null; drawRt(); loadRt(); }
   if (SECT[to] === 'proj') { PJ.p = PJ.edit = PJ.form = PJ.step = PJ.ask = ''; PJ.f = PJ.paste = null; openJ(); }
 }
 function drawTabs() {
@@ -385,7 +390,7 @@ function drawTabs() {
     var b = el('button', { type: 'button', role: 'tab', 'aria-selected': sect === x[0], on: function () { if (sect !== x[0]) { var t = SECT[lastIn[x[0]]] === x[0] ? lastIn[x[0]] : x[2]; go(t); } } }, x[1]);
     if (x[0] === 'money') badge(b, 'Money'); box.appendChild(b);
   });
-  ({ family: [['over', 'Overview']].concat(N.kids.map(function (k, i) { return ['home', k.name, i]; })).concat([['appts', 'Appts'], ['do', 'Things to do']]), work: [], bujo: [['bujo', 'Day'], ['journal', 'Journal']], proj: [['jobs', 'Projects'], ['ups', 'Upgrades'], ['shop', 'To buy'], ['list', 'Shopping']], money: [['bills', 'Bills'], ['prov', 'Providers']] })[sect].forEach(function (x) {
+  ({ family: [['over', 'Overview']].concat(N.kids.map(function (k, i) { return ['home', k.name, i]; })).concat([['appts', 'Appts'], ['do', 'Things to do']]), work: [], bujo: [['bujo', 'Day'], ['routines', 'Routines'], ['journal', 'Journal']], proj: [['jobs', 'Projects'], ['ups', 'Upgrades'], ['shop', 'To buy'], ['list', 'Shopping']], money: [['bills', 'Bills'], ['prov', 'Providers']] })[sect].forEach(function (x) {
     var b = el('button', { type: 'button', role: 'tab', 'aria-selected': tab === x[0] && (x[0] !== 'home' || kid === x[2]), on: function () { go(x[0], x[2]); } }, x[1]);
     if (x[0] === 'bills') badge(b, 'Bills'); subs.appendChild(b);
   });
@@ -1110,7 +1115,7 @@ function bDay() { return B.day || S.today; }
 function typingB() { var a = document.activeElement; return a && /^(INPUT|TEXTAREA)$/.test(a.tagName) && $('tab-bujo').contains(a); }
 function openB(quiet) {
   var d = bDay(); if (B.d && (B.d.day !== d || B.d.today !== S.today)) { B.d = null; B.check = null; }
-  if (!(quiet && typingB())) drawB();
+  if (!(quiet && typingB())) drawB(); loadRt();
   if (bq.length) { sendB(); return; }    // load once everything is saved, so nothing on screen jumps back
   var mine = ++bAsk; B.busy = true;
   run('bujo', { day: d }, function (r) { if (mine !== bAsk) return; B.busy = false; B.err = ''; if (bq.length) return; B.d = r; if (!typingB()) drawB(); },
@@ -1128,13 +1133,13 @@ function sendB() {
       if (B.d) ['lines', 'next', 'old', 'later'].forEach(function (k) { B.d[k].forEach(function (x) { if (x.id === o.q.id) { x.id = r.id; x.text = r.text; x.tags = r.tags; } }); });
       if (B.act === o.q.id) B.act = r.id; if (B.edit === o.q.id) B.edit = r.id; if (W && W.id === o.q.id) W.id = r.id;
     }
-    put('li_bujo', bq); B.err = ''; if (bq.length) sendB(); else if (tab === 'bujo') { if (!B.d || B.d.blank) openB(true); else if (!typingB()) drawB(); }
+    if (o.fn === 'routine') mergeRt(r); put('li_bujo', bq); B.err = ''; if (bq.length) sendB(); else if (tab === 'routines' && !RT.q) drawRt(); else if (tab === 'bujo') { if (!B.d || B.d.blank) openB(true); else if (!typingB()) drawB(); }
   }, function (e) {
     bSending = false; var m = clean(e);
     if (noSignal(m)) { B.err = 'No signal. Your changes are kept on this phone and will save when you\'re back.'; if (tab === 'bujo' && !typingB()) drawB(); setTimeout(sendB, 15000); return; }
     if (/let the script into BUJO|doesn't have|isn't connected/.test(m)) { B.err = m + ' What you wrote is still on this phone.'; if (tab === 'bujo') drawB(); return; }    // fixable, so nothing is thrown away
     if (o.fn === 'line' && (o.tries = (o.tries || 0) + 1) < 4 || /too many|didn't take it \((5|429)/i.test(m)) { put('li_bujo', bq); B.err = m + ' It\'s still on this phone. Trying again.'; if (tab === 'bujo' && !typingB()) drawB(); setTimeout(sendB, 15000); return; }
-    if (o.fn === 'line') { B.text = o.q.text; bq = bq.filter(function (x) { return x.q.id !== o.q.id; }); } else bq.shift();
+    if (o.fn === 'line') { B.text = o.q.text; bq = bq.filter(function (x) { return x.q.id !== o.q.id; }); } else bq.shift(); if (o.fn === 'routine') { RT.at = 0; setTimeout(loadRt, 0); }
     put('li_bujo', bq); say(m); if (tab === 'bujo') openB();
   });
 }
@@ -1550,7 +1555,7 @@ function drawB() {
   i.onkeydown = function (e) { if (e.key === 'Enter') add(); }; w.appendChild(i); w.appendChild(el('button', { type: 'button', class: 'go', on: add }, B.kind === 'Event' && d >= S.today ? 'Next' : 'Add')); if (A && A.inB) { c.appendChild(el('div', { id: 'bForm', style: 'margin-top:12px;padding-top:12px;border-top:1px solid var(--line);scroll-margin-top:12px' })); top.appendChild(c); apptForm(); } else { c.appendChild(w);
   var g = el('div', { class: 'four', role: 'group', 'aria-label': 'What kind of line' }); [['Task', '\u2610'], ['Event', '\u25cb'], ['Note', '\u2022'], ['Idea', '\u2022']].forEach(function (x) { g.appendChild(el('button', { type: 'button', 'aria-pressed': B.kind === x[0], on: function () { B.kind = x[0]; drawB(); $('bText').focus(); } }, x[1] + ' ' + x[0])); }); c.appendChild(g);
   c.appendChild(el('button', { type: 'button', class: 'link', on: function () { startForm(false, d, B.text); } }, '\u25b3 It\'s an appointment')); top.appendChild(c); }
-  withKids(top, d);
+  rtCard(top, d); withKids(top, d);
   if (now && D.old.length) {
     var o = el('section', {}); o.appendChild(el('h2', { style: 'margin-bottom:4px' }, 'Still open from before')); o.appendChild(el('p', { class: 'hint', style: 'margin:0 0 6px' }, 'Still worth doing? Dropping one is fine.'));
     (B.allOld ? D.old : D.old.slice(0, 5)).forEach(function (x) {
@@ -1563,6 +1568,97 @@ function drawB() {
   if (now && !night) top.appendChild(el('button', { type: 'button', class: 'link', on: function () { B.night = true; drawB(); } }, "Plan tomorrow's Top 3"));
   var rest = D.next.filter(function (x) { return !night || !x.top; }).concat(D.later);
   if (now && rest.length) { var dt = el('details', { class: 'later' }); dt.open = !!B.showLater; dt.ontoggle = function () { B.showLater = dt.open; }; dt.appendChild(el('summary', {}, 'Coming up (' + rest.length + ')')); var ds = el('section', { style: 'margin-top:0' }); dt.appendChild(ds); rest.forEach(function (x) { ds.appendChild(el('p', { class: 'hint', style: 'margin:6px 0 0' }, nearDay(x.day))); lineRow(ds, x); }); top.appendChild(dt); }
+}
+
+// ---- routines: what repeats, and what gets cleaned when. The day page only shows what's due.
+var RT = { d: null, busy: false, at: 0, err: '', act: '', q: null, week: 0, all: {} }, WEEK = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], RT_TIMES = ['Morning', 'After work', 'Evening', 'Anytime'];
+var RT_FREQ = [['Daily', 'Every day'], ['Every Other Day', 'Every other day'], ['Weekly', 'Every week'], ['Bi-Weekly', 'Every 2 weeks'], ['Monthly', 'Every month'], ['Seasonal', 'Every season'], ['As Needed', 'When it needs it']];
+function loadRt() {
+  if (RT.busy || parseFloat(S.version) < 6.8 || Date.now() - RT.at < 6e4 && RT.d) return; RT.busy = true;
+  run('routines', {}, function (r) { RT.busy = false; RT.err = ''; if (rtPending()) return; RT.d = r; RT.at = Date.now(); rtDraw(); }, function (e) { RT.busy = false; var m = clean(e); RT.err = noSignal(m) ? 'No signal, so your routines can\'t load.' : m; rtDraw(); });
+}
+function rtPending() { return bq.some(function (x) { return x.fn === 'routine'; }); }
+function rtDraw() { if (tab === 'bujo') { if (!typingB()) drawB(); } else if (tab === 'routines' && !RT.q) drawRt(); }
+function mergeRt(r) { if (!RT.d || !r) return; (r.items || []).forEach(function (x) { var i = RT.d.items.map(function (y) { return y.id; }).indexOf(x.id); if (i < 0) RT.d.items.push(x); else RT.d.items[i] = x; }); if (!rtPending()) Object.keys(r.days || {}).forEach(function (d) { RT.d.days[d] = r.days[d]; }); }
+function rtDone(x, d) { return (RT.d.days[d] || []).indexOf(x.id) >= 0; }
+/** The kids' things only show when a kid is here to do them. */
+function rtHere(x, d) { var k = N.kids.map(function (y) { return y.name; }), here = kidsOn(d); return x.who === 'Kids' ? here.length > 0 : k.indexOf(x.who) < 0 || here.indexOf(x.who) >= 0; }
+function rtDue(x, d) {
+  if (rtDone(x, d)) return true; if (!x.on || d < S.today || !rtHere(x, d) || x.freq === 'As Needed') return false;
+  if (x.freq === 'Daily') return !x.days.length || x.days.indexOf(WEEK[new Date(d + 'T12:00').getDay()]) >= 0;
+  var n = x.next || S.today; return d === S.today ? n <= d : n === d;
+}
+function rtGroups(l) { var g = {}; l.forEach(function (x) { (g[x.group] = g[x.group] || []).push(x); }); function at(x) { return Math.max(0, RT_TIMES.indexOf(x.time)); } return Object.keys(g).map(function (k) { return { n: k, l: g[k].sort(function (a, b) { return at(a) - at(b) || (a.n < b.n ? -1 : 1); }), at: Math.min.apply(null, g[k].map(at)) }; }).sort(function (a, b) { return a.at - b.at || (a.n < b.n ? -1 : 1); }); }
+function rtMins(l) { return l.reduce(function (a, x) { return a + (x.mins || 0); }, 0); }
+function rtWho(x) { return x.who === (RT.d.who || [])[0] ? '' : x.who === 'All' ? 'everybody' : x.who === 'Kids' ? 'the kids' : x.who; }
+function rtSay(x) { var f = RT_FREQ.filter(function (y) { return y[0] === x.freq; })[0], d = WEEK.filter(function (w) { return x.days.indexOf(w) >= 0; }); return (f ? f[1] : x.freq) + (d.length ? ', ' + list3(d) : ''); }
+function rtTick(x, d) { var on = !rtDone(x, d), l = RT.d.days[d] = (RT.d.days[d] || []).filter(function (y) { return y !== x.id; }); if (on) l.push(x.id); ship('routine', { do: 'tick', id: x.id, day: d, on: on }); }
+function rtRow(box, x, d) {
+  var done = rtDone(x, d), r = el('div', { class: 'ln' }), can = d <= S.today, b = el(can ? 'button' : 'div', can ? { type: 'button', 'aria-pressed': String(done), 'aria-label': x.n + (done ? ', done. Tap to undo' : '. Tap when it\'s done'), on: function () { rtTick(x, d); drawB(); } } : {});
+  b.appendChild(el('span', { class: 'sy', 'aria-hidden': 'true' }, done ? '\u25a0' : '\u2610')); var t = el('span', { class: done ? 'off' : '' }, x.n), s = [x.mins ? x.mins + ' min' : '', rtWho(x)].filter(String).join(' \u00b7 '); if (s) t.appendChild(el('span', { class: 'soft' }, '  ' + s)); b.appendChild(t); r.appendChild(b);
+  r.appendChild(el('button', { type: 'button', class: 'dots3', 'aria-label': 'More for ' + x.n, 'aria-expanded': String(RT.act === x.id), on: function () { RT.act = RT.act === x.id ? '' : x.id; drawB(); } }, '\u22ef')); box.appendChild(r); if (RT.act !== x.id) return;
+  var m = el('div', { style: 'margin:0 0 10px 34px' }); box.appendChild(m); if (x.std) m.appendChild(el('p', { class: 'hint', style: 'margin:0 0 6px' }, 'Done looks like: ' + x.std));
+  actJ(m, [!done && d === S.today && x.freq !== 'Daily' ? ['Skip this time', function () { x.next = plusDays(S.today, 1); RT.act = ''; ship('routine', { do: 'skip', id: x.id }); drawB(); }, '', 'Skip this time: ' + x.n] : null, ['Change', function () { RT.act = ''; go('routines'); rtEdit(x); }, '', 'Change ' + x.n]]);
+}
+/** The day page. Each routine is one line until it's time for it. */
+function rtCard(top, d) {
+  if (!RT.d) return; var l = RT.d.items.filter(function (x) { return rtDue(x, d); }); if (!l.length) return;
+  var c = el('section', { id: 'bRout' }), h = new Date().getHours(), nowAt = h < 11 ? 0 : h < 18 ? 1 : 2; top.appendChild(c); c.appendChild(el('h2', { style: 'margin-bottom:0' }, 'Routines'));
+  rtGroups(l).forEach(function (g) {
+    var left = g.l.filter(function (x) { return !rtDone(x, d); }), m = rtMins(left), k = 'rt' + g.n + d, box = foldJ(c, k, g.n + ': ' + (left.length ? left.length + ' left' + (m ? ', ' + m + ' min' : '') : 'all done'), left.length > 0 && (d !== S.today || g.at === 3 || g.at <= nowAt));
+    var big = left.filter(function (x) { return x.freq !== 'Daily'; }).sort(function (a, b) { return (a.next || '') < (b.next || '') ? -1 : 1; }), hide = RT.all[k] || big.length < 5 ? [] : big.slice(3);    // a missed week never lands on one day
+    g.l.forEach(function (x) { if (hide.indexOf(x) < 0) rtRow(box, x, d); }); if (hide.length) box.appendChild(el('button', { type: 'button', class: 'link', on: function () { RT.all[k] = 1; drawB(); } }, hide.length + ' more can wait. Show them'));
+  });
+}
+function rtEdit(x, group) { RT.q = x ? { id: x.id, n: x.n, group: x.group, freq: x.freq, days: x.days.slice(), time: x.time, who: x.who, mins: x.mins, std: x.std, on: x.on } : { n: '', group: group || '', freq: 'Weekly', days: [], time: 'Anytime', who: RT.d ? RT.d.who[0] : '', mins: '', std: '', tap: tapNo() }; drawRt(); window.scrollTo(0, 0); }
+function rtForm(top) {
+  var q = RT.q, f = el('section', { class: 'form', id: 'rtForm' }), names = rtGroups(RT.d.items).map(function (g) { return g.n; }); top.appendChild(f); f.appendChild(el('h2', { style: 'margin-bottom:4px' }, q.id ? 'Change it' : 'Add to a routine'));
+  fieldJ(f, 'What gets done?', q, 'n', { maxlength: 110, placeholder: 'Clean out the fridge' });
+  if (!q.fresh && names.length) { if (names.indexOf(q.group) < 0) q.group = names[0]; pickJ(f, 'Which routine?', names.map(function (n) { return [n, n]; }).concat([['+', 'A new one']]), q, 'group', function () { if (q.group === '+') { q.fresh = true; q.group = ''; drawRt(); } }); } else fieldJ(f, 'Name the routine', q, 'group', { maxlength: 40, placeholder: 'Sunday reset' });
+  pickJ(f, 'How often?', RT_FREQ, q, 'freq', drawRt);
+  if (q.freq !== 'As Needed' && q.freq !== 'Every Other Day') { f.appendChild(el('p', { class: 'ask' }, q.freq === 'Daily' ? 'Only some days? (optional)' : 'Which day?')); var g = el('div', { class: 'four', role: 'group', 'aria-label': 'Which days' }); f.appendChild(g); WEEK.forEach(function (w) { var on = q.days.indexOf(w) >= 0; g.appendChild(el('button', { type: 'button', 'aria-pressed': String(on), on: function () { if (on) q.days = q.days.filter(function (y) { return y !== w; }); else if (q.freq === 'Daily' || q.freq === 'Weekly') q.days.push(w); else q.days = [w]; drawRt(); } }, w)); }); }
+  var t = el('div', { class: 'two', style: 'margin-top:12px' }); f.appendChild(t); pickJ(t, 'When?', RT_TIMES.map(function (x) { return [x, x]; }), q, 'time'); fieldJ(t, 'How many minutes?', q, 'mins', { inputmode: 'numeric' });
+  pickJ(f, 'Who does it?', RT.d.who.map(function (w, i) { return [w, i ? w === 'All' ? 'Everybody' : w === 'Kids' ? 'The kids' : w : 'Me']; }), q, 'who'); fieldJ(f, 'What does done look like? (optional)', q, 'std', { maxlength: 300 });
+  function shut() { RT.q = null; drawRt(); }
+  actJ(f, [['Save', function () { if (!(q.n || '').trim()) { say('Say what gets done first.'); return; } if (!(q.group || '').trim()) { say('Name the routine first.'); return; } var o = { do: 'save' }; ['id', 'n', 'group', 'freq', 'days', 'time', 'who', 'mins', 'std', 'tap'].forEach(function (k) { if (q[k] !== undefined) o[k] = q[k]; }); if (q.freq === 'As Needed' || q.freq === 'Every Other Day') o.days = []; call('routine', o, this, function (r) { mergeRt(r); shut(); say('Saved.'); }); }, 'go'], q.id && q.on ? ['Turn it off', function () { rtTurn([q.id], false, this); }] : null, ['Never mind', shut]]);
+}
+function rtTurn(ids, on, b) { if (ids.length > 3) say('Turning on ' + ids.length + '. This takes a bit.'); call('routine', { do: 'turn', ids: ids, on: on }, b, function (r) { mergeRt(r); RT.q = null; drawRt(); say(on ? 'On. ' + (ids.length > 1 ? 'They\'re' : 'It\'s') + ' on your day page when due.' : 'Off. What you\'ve done is kept.'); }); }
+function drawRt() {
+  var top = $('tab-routines'); if (tab !== 'routines' || !S) return; top.textContent = '';
+  if (parseFloat(S.version) < 6.8) { top.appendChild(el('p', { class: 'note' }, 'Routines need the newest script. Paste it, then deploy a new version.')); return; }
+  if (RT.err) top.appendChild(el('p', { class: 'note' }, RT.err)); if (!RT.d) { if (!RT.err) { var w0 = el('section', {}); w0.appendChild(el('p', { class: 'soft' }, 'Opening your routines.')); top.appendChild(w0); } return; }
+  if (RT.q) { rtForm(top); return; }
+  var on = RT.d.items.filter(function (x) { return x.on; }), off = RT.d.items.filter(function (x) { return !x.on; });
+  if (on.length) { rtPlan(top, on); rtTrack(top, on); }
+  var m = el('section', { id: 'rtMine' }); top.appendChild(m); m.appendChild(el('h2', { style: 'margin-bottom:4px' }, 'Your routines')); if (!on.length) m.appendChild(el('p', { class: 'soft' }, 'Nothing is on yet. Turn on what you want below, or add your own.'));
+  rtGroups(on).forEach(function (g) { var b = foldJ(m, 'rtm' + g.n, g.n + ' (' + g.l.length + ')'); g.l.forEach(function (x) { rtItem(b, x); }); });
+  m.appendChild(el('button', { type: 'button', class: 'wide', style: 'margin-top:8px', on: function () { rtEdit(null, 'Cleaning'); } }, 'Add to a routine'));
+  if (off.length) { var o = el('section', { id: 'rtOff' }); top.appendChild(o); o.appendChild(el('h2', { style: 'margin-bottom:4px' }, 'Not on yet')); o.appendChild(el('p', { class: 'hint', style: 'margin:0' }, 'Start with one routine. You can turn on the rest anytime.'));
+    rtGroups(off).forEach(function (g) { var b = foldJ(o, 'rto' + g.n, g.n + ' (' + g.l.length + ')', !on.length); g.l.forEach(function (x) { rtItem(b, x, true); }); if (g.l.length > 1) b.appendChild(el('button', { type: 'button', class: 'wide', style: 'margin-top:8px', on: function () { rtTurn(g.l.map(function (x) { return x.id; }), true, this); } }, 'Turn on all ' + g.l.length)); }); }
+}
+function rtItem(box, x, off) {
+  var r = el('div', { class: 'row top0' }), b = el('button', { type: 'button', class: 'nm', 'aria-label': 'Change ' + x.n, on: function () { rtEdit(x); } }); b.appendChild(el('div', { style: 'font-weight:650' }, x.n)); b.appendChild(el('div', { class: 'soft' }, [rtSay(x), x.mins ? x.mins + ' min' : '', rtWho(x)].filter(String).join(' \u00b7 '))); r.appendChild(b);
+  if (off) r.appendChild(el('button', { type: 'button', style: 'flex:none;min-height:44px;font-size:15px;padding:6px 12px', 'aria-label': 'Turn on ' + x.n, on: function () { rtTurn([x.id], true, this); } }, 'Turn on')); box.appendChild(r);
+}
+/** The next seven days, without the everyday things. */
+function rtPlan(top, on) {
+  var l = on.filter(function (x) { return x.freq !== 'Daily' && x.freq !== 'As Needed'; }); if (!l.length) return; var c = el('section', { id: 'rtPlan' }), any = 0; top.appendChild(c); c.appendChild(el('h2', { style: 'margin-bottom:4px' }, 'What gets done when'));
+  for (var i = 0; i < 7; i++) { var d = plusDays(S.today, i), h = l.filter(function (x) { return rtDue(x, d) && !rtDone(x, d); }), m = rtMins(h); if (!h.length) continue; any++; c.appendChild(el('p', { class: 'daylabel' }, nearDay(d) + (m ? ', ' + m + ' min' : ''))); h.forEach(function (x) { c.appendChild(el('p', { style: 'margin:0 0 4px' }, x.n + (rtWho(x) ? ' (' + rtWho(x) + ')' : ''))); }); }
+  if (!any) c.appendChild(el('p', { class: 'soft' }, 'Nothing in the next week.'));
+}
+/** The tracker. A filled square is done. Tap one to fix a day you forgot. */
+function rtTrack(top, on) {
+  var c = el('section', { id: 'rtTrack' }), sun = plusDays(S.today, -new Date(S.today + 'T12:00').getDay() + RT.week * 7), nav = el('div', { class: 'weeks', style: 'margin-top:0' }), days = WEEK.map(function (w, i) { return plusDays(sun, i); }); top.appendChild(c); c.appendChild(el('h2', { style: 'margin-bottom:8px' }, 'Tracker'));
+  function wk(n) { return function () { RT.week += n; drawRt(); }; } var back = el('button', { type: 'button', 'aria-label': 'Week before', on: wk(-1) }, '\u2039'), fwd = el('button', { type: 'button', 'aria-label': 'Week after', on: wk(1) }, '\u203a'); back.disabled = RT.week <= -4; fwd.disabled = RT.week >= 0;
+  nav.appendChild(back); nav.appendChild(el('div', {}, RT.week ? 'Week of ' + dayName(sun) : 'This week')); nav.appendChild(fwd); c.appendChild(nav);
+  rtGroups(on).forEach(function (g) {
+    c.appendChild(el('p', { class: 'daylabel' }, g.n));
+    g.l.forEach(function (x) {
+      if (x.freq !== 'Daily') { var o = el('div', { class: 'row', style: 'border:0;padding:6px 0 0' }); o.appendChild(el('div', {}, x.n)); o.appendChild(el('div', { class: 'soft', style: 'flex:none' }, x.last ? 'Last: ' + dayName(x.last) : 'Not yet')); c.appendChild(o); return; }
+      var n = Object.keys(RT.d.days).filter(function (d) { return gap(d, S.today) < 28 && gap(d, S.today) >= 0 && rtDone(x, d); }).length, h = el('div', { class: 'row', style: 'border:0;padding:6px 0 0' }); h.appendChild(el('div', {}, x.n)); h.appendChild(el('div', { class: 'soft', style: 'flex:none' }, n + ' in 4 weeks')); c.appendChild(h);
+      var w = el('div', { class: 'seven', role: 'group', 'aria-label': x.n }); c.appendChild(w); days.forEach(function (d, i) { var y = rtDone(x, d), late = d > S.today || gap(d, S.today) > 34, b = el('button', { type: 'button', 'aria-pressed': String(y), 'aria-label': WEEK[i] + (y ? ', done' : ', not done'), on: function () { rtTick(x, d); drawRt(); } }); b.appendChild(el('span', { 'aria-hidden': 'true' }, WEEK[i].charAt(0))); b.disabled = late; w.appendChild(b); });
+    });
+  });
 }
 
 // ---- projects, upgrades and shopping lists. Everything comes from Notion; nothing here is kept on the phone.
@@ -2293,7 +2389,7 @@ function kitCard(p, j, x) {
       var d = el('div', { style: 'border-top:1px solid var(--line);padding:10px 0' }), v = q.f[r.key] = q.f[r.key] || {}, g = el('div', { class: r.tool ? 'pick' : 'three', role: 'group', 'aria-label': r.n, style: 'margin:6px 0 0' }), u = r.unit === 'each' ? '' : ' ' + r.unit; out.appendChild(d);
       d.appendChild(el('div', { style: 'font-weight:650' }, r.n + (r.tool ? '' : amount(r.l) > 1 || u ? ' (' + amount(r.l) + u + ')' : '')));
       if (!r.tool) { var ot = PJ.d.items.filter(function (y) { return y.n.toLowerCase() === r.n.toLowerCase() && (toBuy(y) || y.st === 'Bought') && y.jobs.indexOf(me.id) < 0 && y.jobs.length; })[0]; if (ot && !FITS.test(r.n)) d.appendChild(el('div', { class: 'soft' }, toBuy(ot) ? 'Already on your list for ' + forWhat(ot) + '. Put what this job needs and they add up.' : 'You bought this for ' + forWhat(ot) + (ot.on ? ', ' + dayName(ot.on) : '') + '. Check what\'s left.')); }
-      if (got) d.appendChild(el('div', { class: 'soft' }, 'In your tools: ' + got.n));
+      if (got) d.appendChild(el('div', { class: 'soft' }, 'In your tools: ' + got.n + (got.short ? ', but the set is missing pieces' : '')));
       if (r.n === 'Door frame') d.appendChild(el('div', { class: 'soft' }, 'Skip it if the old frame is good, or if you buy a prehung door. That comes in its frame. Wall depth decides which one fits.'));
       var own = !q.a[r.key] ? ownLike(r.n) : []; if (own.length) d.appendChild(el('div', { class: 'soft' }, 'You may already have: ' + own.slice(0, 2).map(whereIs).join('; ')));
       [['have', 'Have it'], r.tool ? ['borrow', 'Borrow it'] : null, r.tool ? ['rent', 'Rent it'] : null, ['need', 'Need to buy'], ['no', 'Don\'t need']].filter(Boolean).forEach(function (y) { g.appendChild(el('button', { type: 'button', 'aria-label': y[1] + ': ' + r.n, 'aria-pressed': String(q.a[r.key] === y[0]), on: function () { q.a[r.key] = y[0]; draw(); } }, y[1])); }); d.appendChild(g);
