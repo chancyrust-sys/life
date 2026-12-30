@@ -62,6 +62,10 @@ div.nest{margin-left:14px;padding-left:12px;border-left:2px solid var(--line)}
 .seven button[aria-pressed=true]{background:var(--go);border-color:var(--go);color:var(--go-ink);font-weight:650}
 .seven button:disabled{opacity:.45}
 .ln .off{color:var(--soft)}
+#rtForm .acts .go{margin-top:0}
+.nag{display:block;font-size:15px;color:var(--late)}
+.parts{margin:0 0 10px 34px}.parts .ln>button:first-child{padding:9px 0}
+.part1{display:flex;gap:8px;margin:0 0 8px}.part1 input{flex:1;min-width:0;margin:0}.part1 button{flex:none;min-width:64px}.acts .go{margin-top:0}#rtParts{margin-bottom:14px}.part1 select{flex:none;width:148px;margin:0}
 .ln .cut{text-decoration:line-through}
 .ln .dots3{border:0;min-width:44px;color:var(--soft);padding:0}
 .rate{display:grid;grid-template-columns:104px repeat(5,1fr);gap:5px;align-items:center;margin-bottom:6px;font-size:15px}
@@ -299,7 +303,7 @@ label input,label select{margin-top:4px;color:var(--ink);font-size:17px}
 
 <script>
 var $ = function (id) { return document.getElementById(id); };
-var PAGE = '8.3', NEEDS = '6.8';    // this page, and the oldest script it works with
+var PAGE = '8.4', NEEDS = '6.9';    // this page, and the oldest script it works with
 var S = null, N = null, trip = null, form = { kind: '', place: '', other: false }, day = '', side = '', tab = 'home', kid = 0, week = { home: 0, work: 0 }, both = false, WEEKS = 26, more = false, ask = '', sure = '', many = '', busy = false, times = false, noting = false, queue = load(), sending = false, toastT, link = get('li_link');
 
 function get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
@@ -1571,16 +1575,36 @@ function drawB() {
 }
 
 // ---- routines: what repeats, and what gets cleaned when. The day page only shows what's due.
-var RT = { d: null, busy: false, at: 0, err: '', act: '', q: null, week: 0, all: {} }, WEEK = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], RT_TIMES = ['Morning', 'After work', 'Evening', 'Anytime'];
-var RT_FREQ = [['Daily', 'Every day'], ['Every Other Day', 'Every other day'], ['Weekly', 'Every week'], ['Bi-Weekly', 'Every 2 weeks'], ['Monthly', 'Every month'], ['Seasonal', 'Every season'], ['As Needed', 'When it needs it']];
+var RT = { d: null, busy: false, at: 0, err: '', act: '', q: null, week: 0, all: {}, open: {} }, WEEK = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], RT_TIMES = ['Morning', 'After work', 'Evening', 'Anytime'];
+var RT_FREQ = [['Daily', 'Every day'], ['Every Other Day', 'Every other day'], ['Weekly', 'Every week'], ['Bi-Weekly', 'Every 2 weeks'], ['Monthly', 'Monthly'], ['Seasonal', 'Quarterly'], ['As Needed', 'When it needs it']];
 function loadRt() {
-  if (RT.busy || parseFloat(S.version) < 6.8 || Date.now() - RT.at < 6e4 && RT.d) return; RT.busy = true;
+  if (RT.busy || parseFloat(S.version) < 6.9 || Date.now() - RT.at < 6e4 && RT.d) return; RT.busy = true;
   run('routines', {}, function (r) { RT.busy = false; RT.err = ''; if (rtPending()) return; RT.d = r; RT.at = Date.now(); rtDraw(); }, function (e) { RT.busy = false; var m = clean(e); RT.err = noSignal(m) ? 'No signal, so your routines can\'t load.' : m; rtDraw(); });
 }
 function rtPending() { return bq.some(function (x) { return x.fn === 'routine'; }); }
 function rtDraw() { if (tab === 'bujo') { if (!typingB()) drawB(); } else if (tab === 'routines' && !RT.q) drawRt(); }
-function mergeRt(r) { if (!RT.d || !r) return; (r.items || []).forEach(function (x) { var i = RT.d.items.map(function (y) { return y.id; }).indexOf(x.id); if (i < 0) RT.d.items.push(x); else RT.d.items[i] = x; }); if (!rtPending()) Object.keys(r.days || {}).forEach(function (d) { RT.d.days[d] = r.days[d]; }); }
+function mergeRt(r) { if (!RT.d || !r) return; (r.items || []).forEach(function (x) { var i = RT.d.items.map(function (y) { return y.id; }).indexOf(x.id); if (i < 0) RT.d.items.push(x); else { if (!x.parts) x.parts = RT.d.items[i].parts; RT.d.items[i] = x; } }); if (!rtPending()) { Object.keys(r.days || {}).forEach(function (d) { RT.d.days[d] = r.days[d]; }); Object.keys(r.left || {}).forEach(function (d) { (RT.d.left = RT.d.left || {})[d] = r.left[d]; }); } }
 function rtDone(x, d) { return (RT.d.days[d] || []).indexOf(x.id) >= 0; }
+function rtLeft(id, d) { return ((RT.d.left || {})[d] || []).indexOf(id) >= 0; }
+var RT_GAP = { 'Daily': 1, 'Every Other Day': 2, 'Weekly': 7, 'Bi-Weekly': 14, 'Monthly': 28, 'Seasonal': 91 };
+/** The parts that count this time. A monthly part of a weekly thing sits out until it's due again. */
+function rtNow(x, d) { return (x.parts || []).filter(function (p) { return rtDid(x, p, d) || rtIn(x, p, d); }); }
+function rtIn(x, p, d) { return !p.f || !(RT_GAP[p.f] > (RT_GAP[x.freq] || 0)) || !p.last || gap(p.last, d) >= RT_GAP[p.f] - 3; }
+/** A part stays checked until the whole thing is finished or skipped, so you can spread it over a few days. The script works it out the same way. */
+function rtSince(x, d) { var from = plusDays(d, -Math.min(RT_GAP[x.freq] || 30, 30)); Object.keys(RT.d.days).concat(Object.keys(RT.d.left || {})).forEach(function (y) { if (y < d && y > from && (rtDone(x, y) || rtLeft(x.id, y))) from = y; }); return from; }
+function rtDid(x, p, d) { var from = rtSince(x, d); return Object.keys(RT.d.days).some(function (y) { return y > from && y <= d && rtDone(p, y); }); }
+/** "Not done last week." Counts the rounds it was left out of since it was last done. */
+function rtMiss(x, p, d) {
+  var l = Object.keys(RT.d.left || {}).filter(function (y) { return y < d && y > (p.last || '') && rtLeft(p.id, y) && !rtDone(p, y); }).sort(), n = l.length; if (!n) return '';
+  if (n > 1) return 'Not done the last ' + n + ' times'; var g = gap(l[0], d);
+  return 'Not done ' + (g === 1 ? 'yesterday' : x.freq === 'Weekly' && g > 3 && g < 11 ? 'last week' : x.freq === 'Monthly' && g > 20 && g < 40 ? 'last month' : 'last time');
+}
+/** What to say under it: a part you left, a round you skipped, or how late it is. */
+function rtNag(x, d) {
+  if (rtDone(x, d)) { var o = (x.parts || []).filter(function (p) { return rtLeft(p.id, d); }); return o.length ? 'Left for next time: ' + list3(o.map(function (p) { return p.n; })) : ''; }
+  if (d === S.today && x.freq !== 'Daily' && x.next && x.next < d) return 'Not done yet. It was due ' + dayName(x.next); var m = rtMiss(x, x, d); if (m) return m;
+  var g = {}; rtNow(x, d).forEach(function (p) { var t = rtDid(x, p, d) ? '' : rtMiss(x, p, d); if (t) (g[t] = g[t] || []).push(p.n); }); return Object.keys(g).map(function (t) { return t + ': ' + list3(g[t]); }).join('. ');
+}
 /** The kids' things only show when a kid is here to do them. */
 function rtHere(x, d) { var k = N.kids.map(function (y) { return y.name; }), here = kidsOn(d); return x.who === 'Kids' ? here.length > 0 : k.indexOf(x.who) < 0 || here.indexOf(x.who) >= 0; }
 function rtDue(x, d) {
@@ -1591,12 +1615,37 @@ function rtDue(x, d) {
 function rtGroups(l) { var g = {}; l.forEach(function (x) { (g[x.group] = g[x.group] || []).push(x); }); function at(x) { return Math.max(0, RT_TIMES.indexOf(x.time)); } return Object.keys(g).map(function (k) { return { n: k, l: g[k].sort(function (a, b) { return at(a) - at(b) || (a.n < b.n ? -1 : 1); }), at: Math.min.apply(null, g[k].map(at)) }; }).sort(function (a, b) { return a.at - b.at || (a.n < b.n ? -1 : 1); }); }
 function rtMins(l) { return l.reduce(function (a, x) { return a + (x.mins || 0); }, 0); }
 function rtWho(x) { return x.who === (RT.d.who || [])[0] ? '' : x.who === 'All' ? 'everybody' : x.who === 'Kids' ? 'the kids' : x.who; }
+function rtOften(f) { return (RT_FREQ.filter(function (y) { return y[0] === f; })[0] || ['', f])[1].toLowerCase(); }
 function rtSay(x) { var f = RT_FREQ.filter(function (y) { return y[0] === x.freq; })[0], d = WEEK.filter(function (w) { return x.days.indexOf(w) >= 0; }); return (f ? f[1] : x.freq) + (d.length ? ', ' + list3(d) : ''); }
-function rtTick(x, d) { var on = !rtDone(x, d), l = RT.d.days[d] = (RT.d.days[d] || []).filter(function (y) { return y !== x.id; }); if (on) l.push(x.id); ship('routine', { do: 'tick', id: x.id, day: d, on: on }); }
+function rtLocal(d) { RT.d.left = RT.d.left || {}; RT.d.days[d] = RT.d.days[d] || []; RT.d.left[d] = RT.d.left[d] || []; }
+function rtCut(o, d, ids) { o[d] = (o[d] || []).filter(function (y) { return ids.indexOf(y) < 0; }); }
+function rtShut(x, d) { var ids = x.parts.map(function (p) { return p.id; }); rtCut(RT.d.left, d, ids.concat(x.id)); if (rtDone(x, d)) rtNow(x, d).forEach(function (p) { if (!rtDid(x, p, d)) RT.d.left[d].push(p.id); }); }
+/** The whole thing. With all, every part gets checked too. Without it, what's left is remembered. */
+function rtTick(x, d, all) {
+  var on = !rtDone(x, d); rtLocal(d); x.parts = x.parts || []; rtCut(RT.d.days, d, [x.id]);
+  if (on) { if (all) rtNow(x, d).forEach(function (p) { if (!rtDid(x, p, d)) RT.d.days[d].push(p.id); }); RT.d.days[d].push(x.id); } rtShut(x, d);
+  ship('routine', { do: 'tick', id: x.id, day: d, on: on, all: !!all });
+}
+function rtPart(x, p, d) {
+  var on = !rtDid(x, p, d), from = rtSince(x, d); rtLocal(d);
+  if (on) { RT.d.days[d].push(p.id); if (rtNow(x, d).every(function (y) { return rtDid(x, y, d); }) && !rtDone(x, d)) RT.d.days[d].push(x.id); }
+  else { Object.keys(RT.d.days).forEach(function (y) { if (y > from && y <= d) rtCut(RT.d.days, y, [p.id]); }); p.last = ''; rtCut(RT.d.days, d, [x.id]); }
+  rtShut(x, d); ship('routine', { do: 'tick', id: p.id, day: d, on: on });
+}
 function rtRow(box, x, d) {
-  var done = rtDone(x, d), r = el('div', { class: 'ln' }), can = d <= S.today, b = el(can ? 'button' : 'div', can ? { type: 'button', 'aria-pressed': String(done), 'aria-label': x.n + (done ? ', done. Tap to undo' : '. Tap when it\'s done'), on: function () { rtTick(x, d); drawB(); } } : {});
-  b.appendChild(el('span', { class: 'sy', 'aria-hidden': 'true' }, done ? '\u25a0' : '\u2610')); var t = el('span', { class: done ? 'off' : '' }, x.n), s = [x.mins ? x.mins + ' min' : '', rtWho(x)].filter(String).join(' \u00b7 '); if (s) t.appendChild(el('span', { class: 'soft' }, '  ' + s)); b.appendChild(t); r.appendChild(b);
-  r.appendChild(el('button', { type: 'button', class: 'dots3', 'aria-label': 'More for ' + x.n, 'aria-expanded': String(RT.act === x.id), on: function () { RT.act = RT.act === x.id ? '' : x.id; drawB(); } }, '\u22ef')); box.appendChild(r); if (RT.act !== x.id) return;
+  var ps = rtNow(x, d), done = rtDone(x, d), r = el('div', { class: 'ln' }), can = d <= S.today, k = x.id + d, open = !!RT.open[k], got = ps.filter(function (p) { return rtDid(x, p, d); }).length, nag = rtNag(x, d);
+  var b = el(can || ps.length ? 'button' : 'div', ps.length ? { type: 'button', 'aria-expanded': String(open), 'aria-label': x.n + (done ? ', done' : ', ' + got + ' of ' + ps.length + ' parts done') + (nag ? '. ' + nag : ''), on: function () { RT.open[k] = !open; drawB(); } } : can ? { type: 'button', 'aria-pressed': String(done), 'aria-label': x.n + (done ? ', done. Tap to undo' : '. Tap when it\'s done') + (nag ? '. ' + nag : ''), on: function () { rtTick(x, d); drawB(); } } : {});
+  b.appendChild(el('span', { class: 'sy', 'aria-hidden': 'true' }, done ? '\u25a0' : ps.length ? open ? '\u25be' : '\u25b8' : '\u2610')); var t = el('span', { class: done ? 'off' : '' }, x.n), s = [ps.length && !done ? got + ' of ' + ps.length : '', x.mins ? x.mins + ' min' : '', rtWho(x)].filter(String).join(' \u00b7 '); if (s) t.appendChild(el('span', { class: 'soft' }, '  ' + s)); if (nag) t.appendChild(el('span', { class: 'nag' }, nag)); b.appendChild(t); r.appendChild(b);
+  r.appendChild(el('button', { type: 'button', class: 'dots3', 'aria-label': 'More for ' + x.n, 'aria-expanded': String(RT.act === x.id), on: function () { RT.act = RT.act === x.id ? '' : x.id; drawB(); } }, '\u22ef')); box.appendChild(r);
+  if (ps.length && open) {
+    var w = el('div', { class: 'parts', role: 'group', 'aria-label': 'Parts of ' + x.n }); box.appendChild(w);
+    ps.map(function (p, i) { return { p: p, m: rtMiss(x, p, d), i: i }; }).sort(function (a, c) { return (c.m ? 1 : 0) - (a.m ? 1 : 0) || a.i - c.i; }).forEach(function (o) {    // what got left last time goes first
+      var y = rtDid(x, o.p, d), l = el('div', { class: 'ln' }), z = el(can ? 'button' : 'div', can ? { type: 'button', 'aria-pressed': String(y), 'aria-label': o.p.n + (y ? ', done. Tap to undo' : '. Tap when it\'s done') + (o.m && !y ? '. ' + o.m : ''), on: function () { rtPart(x, o.p, d); drawB(); } } : {});
+      z.appendChild(el('span', { class: 'sy', 'aria-hidden': 'true' }, y ? '\u25a0' : '\u2610')); var q = el('span', { class: y ? 'off' : '' }, o.p.n); if (o.m && !y) q.appendChild(el('span', { class: 'nag' }, o.m)); z.appendChild(q); l.appendChild(z); w.appendChild(l);
+    });
+    if (can) actJ(w, done ? [['Not finished yet', function () { rtTick(x, d); drawB(); }, '', x.n + ' isn\'t finished yet']] : [['All done', function () { rtTick(x, d, true); RT.open[k] = false; drawB(); }, '', 'All of ' + x.n + ' is done'], got ? ['Done, leave the rest', function () { rtTick(x, d); RT.open[k] = false; drawB(); }, '', 'Finish ' + x.n + ' and leave the rest for next time'] : null]);
+  }
+  if (RT.act !== x.id) return;
   var m = el('div', { style: 'margin:0 0 10px 34px' }); box.appendChild(m); if (x.std) m.appendChild(el('p', { class: 'hint', style: 'margin:0 0 6px' }, 'Done looks like: ' + x.std));
   actJ(m, [!done && d === S.today && x.freq !== 'Daily' ? ['Skip this time', function () { x.next = plusDays(S.today, 1); RT.act = ''; ship('routine', { do: 'skip', id: x.id }); drawB(); }, '', 'Skip this time: ' + x.n] : null, ['Change', function () { RT.act = ''; go('routines'); rtEdit(x); }, '', 'Change ' + x.n]]);
 }
@@ -1610,7 +1659,7 @@ function rtCard(top, d) {
     g.l.forEach(function (x) { if (hide.indexOf(x) < 0) rtRow(box, x, d); }); if (hide.length) box.appendChild(el('button', { type: 'button', class: 'link', on: function () { RT.all[k] = 1; drawB(); } }, hide.length + ' more can wait. Show them'));
   });
 }
-function rtEdit(x, group) { RT.q = x ? { id: x.id, n: x.n, group: x.group, freq: x.freq, days: x.days.slice(), time: x.time, who: x.who, mins: x.mins, std: x.std, on: x.on } : { n: '', group: group || '', freq: 'Weekly', days: [], time: 'Anytime', who: RT.d ? RT.d.who[0] : '', mins: '', std: '', tap: tapNo() }; drawRt(); window.scrollTo(0, 0); }
+function rtEdit(x, group) { RT.q = x ? { id: x.id, n: x.n, group: x.group, freq: x.freq, days: x.days.slice(), time: x.time, who: x.who, mins: x.mins, std: x.std, on: x.on, parts: (x.parts || []).map(function (p) { return { id: p.id, n: p.n, f: p.f || '' }; }), more: '' } : { n: '', group: group || '', freq: 'Weekly', days: [], time: 'Anytime', who: RT.d ? RT.d.who[0] : '', mins: '', std: '', tap: tapNo(), parts: [], more: '' }; drawRt(); window.scrollTo(0, 0); }
 function rtForm(top) {
   var q = RT.q, f = el('section', { class: 'form', id: 'rtForm' }), names = rtGroups(RT.d.items).map(function (g) { return g.n; }); top.appendChild(f); f.appendChild(el('h2', { style: 'margin-bottom:4px' }, q.id ? 'Change it' : 'Add to a routine'));
   fieldJ(f, 'What gets done?', q, 'n', { maxlength: 110, placeholder: 'Clean out the fridge' });
@@ -1619,17 +1668,25 @@ function rtForm(top) {
   if (q.freq !== 'As Needed' && q.freq !== 'Every Other Day') { f.appendChild(el('p', { class: 'ask' }, q.freq === 'Daily' ? 'Only some days? (optional)' : 'Which day?')); var g = el('div', { class: 'four', role: 'group', 'aria-label': 'Which days' }); f.appendChild(g); WEEK.forEach(function (w) { var on = q.days.indexOf(w) >= 0; g.appendChild(el('button', { type: 'button', 'aria-pressed': String(on), on: function () { if (on) q.days = q.days.filter(function (y) { return y !== w; }); else if (q.freq === 'Daily' || q.freq === 'Weekly') q.days.push(w); else q.days = [w]; drawRt(); } }, w)); }); }
   var t = el('div', { class: 'two', style: 'margin-top:12px' }); f.appendChild(t); pickJ(t, 'When?', RT_TIMES.map(function (x) { return [x, x]; }), q, 'time'); fieldJ(t, 'How many minutes?', q, 'mins', { inputmode: 'numeric' });
   pickJ(f, 'Who does it?', RT.d.who.map(function (w, i) { return [w, i ? w === 'All' ? 'Everybody' : w === 'Kids' ? 'The kids' : w : 'Me']; }), q, 'who'); fieldJ(f, 'What does done look like? (optional)', q, 'std', { maxlength: 300 });
+  f.appendChild(el('p', { class: 'ask' }, 'Break it into parts (optional)')); var pl = el('div', { id: 'rtParts' }); f.appendChild(pl);
+  var often = [['', 'Every time']].concat(RT_FREQ.filter(function (y) { return RT_GAP[y[0]] > Math.max(RT_GAP[q.freq] || 0, 6); })); if (q.parts.length) f.insertBefore(el('p', { class: 'hint', style: 'margin:0 0 8px' }, 'Something that needs it less often, like storage, can be monthly. It only shows up when it\'s due.'), pl);
+  q.parts.forEach(function (p, i) {
+    var w = el('div', { class: 'part1' }), n = el('input', { 'aria-label': 'Part ' + (i + 1), maxlength: 80 }), h = el('select', { 'aria-label': 'How often, part ' + (i + 1) }); n.value = p.n; n.oninput = function () { p.n = n.value; }; if (!often.some(function (y) { return y[0] === (p.f || ''); })) p.f = '';
+    often.concat([['x', 'Take it off']]).forEach(function (y) { h.appendChild(el('option', { value: y[0] }, y[1])); }); h.value = p.f || ''; h.onchange = function () { if (h.value === 'x') { q.parts.splice(i, 1); drawRt(); } else p.f = h.value; }; w.appendChild(n); w.appendChild(h); pl.appendChild(w);
+  });
+  function more() { String(q.more || '').split(/[,\n]+/).forEach(function (t) { t = t.trim(); if (t && !q.parts.some(function (p) { return p.n.toLowerCase() === t.toLowerCase(); })) q.parts.push({ n: (t.charAt(0).toUpperCase() + t.slice(1)).slice(0, 80), f: '' }); }); q.more = ''; }
+  var nw = el('div', { class: 'part1' }), ni = el('input', { id: 'rtMore', 'aria-label': 'Add parts, with commas between them', placeholder: q.parts.length ? 'Another part' : 'Tub, toilet, storage, floor', enterkeyhint: 'done' }); ni.value = q.more || ''; ni.oninput = function () { q.more = ni.value; }; function addP() { if (!(q.more || '').trim()) return; more(); drawRt(); $('rtMore').focus(); } ni.onkeydown = function (e) { if (e.key === 'Enter') { e.preventDefault(); addP(); } }; nw.appendChild(ni); nw.appendChild(el('button', { type: 'button', on: addP, 'aria-label': 'Add those parts' }, 'Add')); pl.appendChild(nw);
   function shut() { RT.q = null; drawRt(); }
-  actJ(f, [['Save', function () { if (!(q.n || '').trim()) { say('Say what gets done first.'); return; } if (!(q.group || '').trim()) { say('Name the routine first.'); return; } var o = { do: 'save' }; ['id', 'n', 'group', 'freq', 'days', 'time', 'who', 'mins', 'std', 'tap'].forEach(function (k) { if (q[k] !== undefined) o[k] = q[k]; }); if (q.freq === 'As Needed' || q.freq === 'Every Other Day') o.days = []; call('routine', o, this, function (r) { mergeRt(r); shut(); say('Saved.'); }); }, 'go'], q.id && q.on ? ['Turn it off', function () { rtTurn([q.id], false, this); }] : null, ['Never mind', shut]]);
+  actJ(f, [['Save', function () { if (!(q.n || '').trim()) { say('Say what gets done first.'); return; } if (!(q.group || '').trim()) { say('Name the routine first.'); return; } more(); var o = { do: 'save', parts: q.parts.filter(function (p) { return p.n.trim(); }) }; ['id', 'n', 'group', 'freq', 'days', 'time', 'who', 'mins', 'std', 'tap'].forEach(function (k) { if (q[k] !== undefined) o[k] = q[k]; }); if (q.freq === 'As Needed' || q.freq === 'Every Other Day') o.days = []; call('routine', o, this, function (r) { mergeRt(r); shut(); say('Saved.'); }); }, 'go'], q.id && q.on ? ['Turn it off', function () { rtTurn([q.id], false, this); }] : null, ['Never mind', shut]]);
 }
 function rtTurn(ids, on, b) { if (ids.length > 3) say('Turning on ' + ids.length + '. This takes a bit.'); call('routine', { do: 'turn', ids: ids, on: on }, b, function (r) { mergeRt(r); RT.q = null; drawRt(); say(on ? 'On. ' + (ids.length > 1 ? 'They\'re' : 'It\'s') + ' on your day page when due.' : 'Off. What you\'ve done is kept.'); }); }
 function drawRt() {
   var top = $('tab-routines'); if (tab !== 'routines' || !S) return; top.textContent = '';
-  if (parseFloat(S.version) < 6.8) { top.appendChild(el('p', { class: 'note' }, 'Routines need the newest script. Paste it, then deploy a new version.')); return; }
+  if (parseFloat(S.version) < 6.9) { top.appendChild(el('p', { class: 'note' }, 'Routines need the newest script. Paste it, then deploy a new version.')); return; }
   if (RT.err) top.appendChild(el('p', { class: 'note' }, RT.err)); if (!RT.d) { if (!RT.err) { var w0 = el('section', {}); w0.appendChild(el('p', { class: 'soft' }, 'Opening your routines.')); top.appendChild(w0); } return; }
   if (RT.q) { rtForm(top); return; }
   var on = RT.d.items.filter(function (x) { return x.on; }), off = RT.d.items.filter(function (x) { return !x.on; });
-  if (on.length) { rtPlan(top, on); rtTrack(top, on); }
+  if (on.length) { rtPlan(top, on); rtBig(top, on); rtTrack(top, on); }
   var m = el('section', { id: 'rtMine' }); top.appendChild(m); m.appendChild(el('h2', { style: 'margin-bottom:4px' }, 'Your routines')); if (!on.length) m.appendChild(el('p', { class: 'soft' }, 'Nothing is on yet. Turn on what you want below, or add your own.'));
   rtGroups(on).forEach(function (g) { var b = foldJ(m, 'rtm' + g.n, g.n + ' (' + g.l.length + ')'); g.l.forEach(function (x) { rtItem(b, x); }); });
   m.appendChild(el('button', { type: 'button', class: 'wide', style: 'margin-top:8px', on: function () { rtEdit(null, 'Cleaning'); } }, 'Add to a routine'));
@@ -1637,14 +1694,23 @@ function drawRt() {
     rtGroups(off).forEach(function (g) { var b = foldJ(o, 'rto' + g.n, g.n + ' (' + g.l.length + ')', !on.length); g.l.forEach(function (x) { rtItem(b, x, true); }); if (g.l.length > 1) b.appendChild(el('button', { type: 'button', class: 'wide', style: 'margin-top:8px', on: function () { rtTurn(g.l.map(function (x) { return x.id; }), true, this); } }, 'Turn on all ' + g.l.length)); }); }
 }
 function rtItem(box, x, off) {
-  var r = el('div', { class: 'row top0' }), b = el('button', { type: 'button', class: 'nm', 'aria-label': 'Change ' + x.n, on: function () { rtEdit(x); } }); b.appendChild(el('div', { style: 'font-weight:650' }, x.n)); b.appendChild(el('div', { class: 'soft' }, [rtSay(x), x.mins ? x.mins + ' min' : '', rtWho(x)].filter(String).join(' \u00b7 '))); r.appendChild(b);
+  var r = el('div', { class: 'row top0' }), b = el('button', { type: 'button', class: 'nm', 'aria-label': 'Change ' + x.n, on: function () { rtEdit(x); } }); b.appendChild(el('div', { style: 'font-weight:650' }, x.n)); b.appendChild(el('div', { class: 'soft' }, [rtSay(x), x.mins ? x.mins + ' min' : '', rtWho(x)].filter(String).join(' \u00b7 '))); if ((x.parts || []).length) b.appendChild(el('div', { class: 'soft' }, x.parts.map(function (p) { return p.n + (p.f ? ' (' + rtOften(p.f) + ')' : ''); }).join(', '))); r.appendChild(b);
   if (off) r.appendChild(el('button', { type: 'button', style: 'flex:none;min-height:44px;font-size:15px;padding:6px 12px', 'aria-label': 'Turn on ' + x.n, on: function () { rtTurn([x.id], true, this); } }, 'Turn on')); box.appendChild(r);
 }
 /** The next seven days, without the everyday things. */
 function rtPlan(top, on) {
   var l = on.filter(function (x) { return x.freq !== 'Daily' && x.freq !== 'As Needed'; }); if (!l.length) return; var c = el('section', { id: 'rtPlan' }), any = 0; top.appendChild(c); c.appendChild(el('h2', { style: 'margin-bottom:4px' }, 'What gets done when'));
-  for (var i = 0; i < 7; i++) { var d = plusDays(S.today, i), h = l.filter(function (x) { return rtDue(x, d) && !rtDone(x, d); }), m = rtMins(h); if (!h.length) continue; any++; c.appendChild(el('p', { class: 'daylabel' }, nearDay(d) + (m ? ', ' + m + ' min' : ''))); h.forEach(function (x) { c.appendChild(el('p', { style: 'margin:0 0 4px' }, x.n + (rtWho(x) ? ' (' + rtWho(x) + ')' : ''))); }); }
+  for (var i = 0; i < 7; i++) { var d = plusDays(S.today, i), h = l.filter(function (x) { return rtDue(x, d) && !rtDone(x, d); }), m = rtMins(h); if (!h.length) continue; any++; c.appendChild(el('p', { class: 'daylabel' }, nearDay(d) + (m ? ', ' + m + ' min' : ''))); h.forEach(function (x) { var plus = rtNow(x, d).filter(function (p) { return p.f; }).map(function (p) { return p.n; }); c.appendChild(el('p', { style: 'margin:0 0 4px' }, x.n + (rtWho(x) ? ' (' + rtWho(x) + ')' : '') + (plus.length ? ', plus ' + list3(plus) : ''))); }); }
   if (!any) c.appendChild(el('p', { class: 'soft' }, 'Nothing in the next week.'));
+}
+/** Monthly and every 3 months, pulled out of what's already in your routines. Nothing here is its own copy. */
+function rtBig(top, on) {
+  var c = el('section', { id: 'rtBig' }), any = 0;
+  [['Monthly', 'Monthly'], ['Seasonal', 'Quarterly']].forEach(function (f) {
+    var l = []; on.forEach(function (x) { if (x.freq === f[0]) l.push([x.n, x, '']); (x.parts || []).forEach(function (p) { if (p.f === f[0] && x.freq !== f[0]) l.push([p.n, p, x.n]); }); }); if (!l.length) return; any++;
+    c.appendChild(el('p', { class: 'daylabel' }, f[1])); l.sort(function (a, b) { return (a[1].last || '') < (b[1].last || '') ? -1 : 1; }).forEach(function (y) { var r = el('div', { class: 'row top0' }), t = el('div', {}); t.appendChild(el('div', {}, y[0])); if (y[2]) t.appendChild(el('div', { class: 'soft' }, 'With ' + y[2])); r.appendChild(t); r.appendChild(el('div', { class: 'soft', style: 'flex:none' }, y[1].last ? 'Last: ' + dayName(y[1].last) : 'Not yet')); c.appendChild(r); });
+  });
+  if (any) { c.insertBefore(el('h2', { style: 'margin-bottom:4px' }, 'The bigger cleaning'), c.firstChild); top.appendChild(c); }
 }
 /** The tracker. A filled square is done. Tap one to fix a day you forgot. */
 function rtTrack(top, on) {
@@ -1654,9 +1720,9 @@ function rtTrack(top, on) {
   rtGroups(on).forEach(function (g) {
     c.appendChild(el('p', { class: 'daylabel' }, g.n));
     g.l.forEach(function (x) {
-      if (x.freq !== 'Daily') { var o = el('div', { class: 'row', style: 'border:0;padding:6px 0 0' }); o.appendChild(el('div', {}, x.n)); o.appendChild(el('div', { class: 'soft', style: 'flex:none' }, x.last ? 'Last: ' + dayName(x.last) : 'Not yet')); c.appendChild(o); return; }
+      if (x.freq !== 'Daily') { var o = el('div', { class: 'row', style: 'border:0;padding:6px 0 0' }); o.appendChild(el('div', {}, x.n)); o.appendChild(el('div', { class: 'soft', style: 'flex:none' }, x.last ? 'Last: ' + dayName(x.last) : 'Not yet')); c.appendChild(o); var na = rtDone(x, S.today) ? rtNag(x, S.today) : rtNag(x, x.next && x.next > S.today ? x.next : S.today); if (na) c.appendChild(el('p', { class: 'nag', style: 'margin:0' }, na)); return; }
       var n = Object.keys(RT.d.days).filter(function (d) { return gap(d, S.today) < 28 && gap(d, S.today) >= 0 && rtDone(x, d); }).length, h = el('div', { class: 'row', style: 'border:0;padding:6px 0 0' }); h.appendChild(el('div', {}, x.n)); h.appendChild(el('div', { class: 'soft', style: 'flex:none' }, n + ' in 4 weeks')); c.appendChild(h);
-      var w = el('div', { class: 'seven', role: 'group', 'aria-label': x.n }); c.appendChild(w); days.forEach(function (d, i) { var y = rtDone(x, d), late = d > S.today || gap(d, S.today) > 34, b = el('button', { type: 'button', 'aria-pressed': String(y), 'aria-label': WEEK[i] + (y ? ', done' : ', not done'), on: function () { rtTick(x, d); drawRt(); } }); b.appendChild(el('span', { 'aria-hidden': 'true' }, WEEK[i].charAt(0))); b.disabled = late; w.appendChild(b); });
+      var w = el('div', { class: 'seven', role: 'group', 'aria-label': x.n }); c.appendChild(w); days.forEach(function (d, i) { var y = rtDone(x, d), late = d > S.today || gap(d, S.today) > 34, b = el('button', { type: 'button', 'aria-pressed': String(y), 'aria-label': WEEK[i] + (y ? ', done' : ', not done'), on: function () { rtTick(x, d, true); drawRt(); } }); b.appendChild(el('span', { 'aria-hidden': 'true' }, WEEK[i].charAt(0))); b.disabled = late; w.appendChild(b); });
     });
   });
 }
