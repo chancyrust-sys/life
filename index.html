@@ -294,7 +294,7 @@ label input,label select{margin-top:4px;color:var(--ink);font-size:17px}
 
 <script>
 var $ = function (id) { return document.getElementById(id); };
-var PAGE = '7.9', NEEDS = '6.5';    // this page, and the oldest script it works with
+var PAGE = '8.0', NEEDS = '6.5';    // this page, and the oldest script it works with
 var S = null, N = null, trip = null, form = { kind: '', place: '', other: false }, day = '', side = '', tab = 'home', kid = 0, week = { home: 0, work: 0 }, both = false, WEEKS = 26, more = false, ask = '', sure = '', many = '', busy = false, times = false, noting = false, queue = load(), sending = false, toastT, link = get('li_link');
 
 function get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
@@ -2438,6 +2438,18 @@ function lookUp(c, x, pr) {
 /** The form for the exact one: a new line, or the one already picked. */
 function pickForm(y) { return y ? { pid: y.id, where: y.where, price: y.price, pack: y.pack, url: y.url, pick: true, more: { title: y.name, brand: y.brand, model: y.model, color: y.color, size: y.size, feat: y.feat } } : { pack: 1, pick: true, tap: tapNo(), more: {} }; }
 function openPick(x) { x = whole(x); PJ.pr = null; openPrices(x); PJ.pr.edit = 'new'; PJ.pr.q = pickForm(pickOf(x)); drawPj(); }
+/** What it costs to cover all he needs from this one. Packs are bought whole, so a cheap piece in a big pack isn't always cheaper. */
+function packsOf(x, y) { return Math.max(1, Math.ceil((x.qty || 1) / (y.pack || 1) - .011)); }
+function allOf(x, y) { return y.price === null ? null : Math.round((y.each * y.pack * packsOf(x, y) + (y.ship || 0)) * 100) / 100; }
+function byCost(x) { return function (a, b) { var p = allOf(x, a), q = allOf(x, b); return (p === null) - (q === null) || p - q || a.each - b.each; }; }
+/** Three at most: the cheapest ones, and always the one he picked. */
+function top3(x, l) { l = l.slice().sort(byCost(x)); var t = l.slice(0, 3), pk = l.filter(function (y) { return y.pick; })[0]; if (pk && t.indexOf(pk) < 0) t[2] = pk; return t; }
+/** What it is, how many packs it takes, and the total, for under its price. */
+function whatLines(x, y) {
+  var n = packsOf(x, y), need = x.qty || 1, a = [y.title, y.color, y.size, y.model ? 'Model ' + y.model : ''].filter(String).join(' \u00b7 '), b = '';
+  if (y.price !== null && (y.pack > 1 || need > 1)) b = (y.pack > 1 ? n + (n === 1 ? ' pack of ' : ' packs of ') + fr(y.pack) : fr(n) + ' of them') + (need > 1 ? (n === 1 ? ' covers the ' : ' cover the ') + fr(need) + (x.unit && x.unit !== 'each' ? ' ' + x.unit : '') + ' you need' : '') + ': ' + near2(allOf(x, y)) + (y.off ? ' after ' + Math.round(y.off * 100) + '% off' : '') + (y.ship ? ' with shipping' : '');
+  return [a, y.feat, b].filter(String);
+}
 function priceBox(box, x) {
   var pr = PJ.pr; if (!pr || pr.id !== whole(x).id) return; x = whole(x); var c = el('div', { class: 'form', style: 'margin:10px 0' }); box.appendChild(c);
   if (pr.err || !pr.list) { c.appendChild(el('p', { class: pr.err ? 'warn' : 'soft', style: 'margin-top:8px' }, pr.err || 'Getting the prices from Notion.')); return; }
@@ -2447,21 +2459,21 @@ function priceBox(box, x) {
     q.more = q.more || {}; var md = q.pick ? c : foldJ(c, 'more' + x.id, 'Make, model and details (optional)', !!q.more.title), m2 = el('div', { class: 'two' }); md.appendChild(m2); fieldJ(m2, 'Make', q.more, 'brand', { maxlength: 120 }); fieldJ(m2, 'Model', q.more, 'model', { maxlength: 120 }); fieldJ(m2, 'Color', q.more, 'color', { maxlength: 120 }); fieldJ(m2, 'Type or size', q.more, 'size', { maxlength: 200, placeholder: 'Like #8 x 3 in, deck' }); fieldJ(md, 'Name on the package', q.more, 'title', { maxlength: 300 });
     var fl = el('label', {}, 'Features'), fa = el('textarea', { rows: 3, maxlength: 1000 }); fa.value = q.more.feat || ''; fa.oninput = function () { q.more.feat = fa.value; }; fl.appendChild(fa); md.appendChild(fl); }
   var keepPick = function () { var q = pr.q, o = { pick: true, pack: q.pack, url: q.url || '', where: q.where || '', more: q.more, tap: q.tap }; if (String(q.price === undefined || q.price === null ? '' : q.price).trim()) o.price = q.price; if (q.pid) o.pid = q.pid; if (!o.where && !q.more.brand && !q.more.title && !q.more.model && o.price === undefined) { say('Put in the store or what it is.'); return; } var b = this; o.do = 'price'; o.id = x.id; o.ids = idsOf(x); sendJ(o, b, function (r) { var on = whole(PJ.d.items.filter(function (z) { return z.id === x.id; })[0] || x), g = jobsShop(on); PJ.pr = null; PJ.it[x.id] = true; r.said = g && tab === 'shop' ? 'It\'s on Shopping now, under ' + pickOf(on).where + '.' : r.said; }); };
-  var l = pr.list.slice().sort(function (a, b) { return (a.price === null) - (b.price === null) || a.each - b.each; }), low = l.length && l[0].price !== null ? l[0].each : null; if (x.store !== null && (low === null || x.store < low)) low = x.store;
+  var l = top3(x, pr.list), low = l.length && l[0].price !== null ? allOf(x, l[0]) : null, own = x.store !== null ? x.store * (x.qty || 1) : null; if (own !== null && (low === null || own < low)) low = own;
   if (!l.length) c.appendChild(el('p', { class: 'soft', style: 'margin-top:8px' }, 'No prices saved yet.' + (x.store !== null ? ' The store price is ' + near2(x.store) + '.' : '')));
   if (!(pr.edit === 'new' && pr.q.pick)) l.forEach(function (y) {
-    var days = y.on ? Math.round((new Date(S.today) - new Date(y.on)) / 864e5) : null, best = y.each === low, open = pr.edit === y.id, d = el('div', { style: 'border-top:1px solid var(--line);padding:4px 0' }); c.appendChild(d);
+    var days = y.on ? Math.round((new Date(S.today) - new Date(y.on)) / 864e5) : null, best = y === l[0] && allOf(x, y) === low, open = pr.edit === y.id, d = el('div', { style: 'border-top:1px solid var(--line);padding:4px 0' }); c.appendChild(d);
     var r = el('button', { type: 'button', class: 'pline', 'aria-expanded': String(open), on: function () { pr.edit = open ? '' : y.id; pr.q = { price: y.price, pack: y.pack, url: y.url }; drawPj(); } }); d.appendChild(r);
     r.appendChild(el('span', { style: best ? 'font-weight:650' : '' }, (y.where || 'No store') + (y.pick ? ', your pick' : '') + (best ? ', best price' : ''))); r.appendChild(el('span', { style: 'flex:none;' + (best ? 'font-weight:650' : '') }, y.price === null ? 'No price' : near2(y.each)));
     if (y.price !== null && (days === null || days > 45)) d.appendChild(el('p', { class: 'hint', style: 'margin:0 0 4px' }, days === null ? 'No date on this one, so check it.' : 'From ' + dayName(y.on) + ', so check it again.'));
+    whatLines(x, y).forEach(function (t) { d.appendChild(el('p', { class: 'soft', style: 'margin:0 0 2px' }, t)); }); if (web(y.url)) d.appendChild(outA('See it', web(y.url)));
     if (!open) return;
-    var b = []; if (y.title) b.push(y.title); if (y.color) b.push(y.color); if (y.size) b.push(y.size); if (y.model) b.push('Model ' + y.model); if (y.pack > 1 || y.off || y.ship) b.push(near2(y.price) + (y.pack > 1 ? ' for ' + y.pack : '') + (y.off ? ', less ' + Math.round(y.off * 100) + '%' : '') + (y.ship ? ', plus ' + near2(y.ship) + ' shipping' : '')); if (days !== null && days <= 45) b.push(days < 1 ? 'Checked today' : 'Checked ' + dayName(y.on)); if (b.length) d.appendChild(el('p', { class: 'soft' }, b.join(' \u00b7 ')));
-    if (web(y.url)) d.appendChild(outA('See it', web(y.url)));
+    var b = []; if (y.off || y.ship) b.push(near2(y.price) + (y.pack > 1 ? ' for ' + y.pack : '') + (y.off ? ', less ' + Math.round(y.off * 100) + '%' : '') + (y.ship ? ', plus ' + near2(y.ship) + ' shipping' : '')); if (days !== null && days <= 45) b.push(days < 1 ? 'Checked today' : 'Checked ' + dayName(y.on)); if (b.length) d.appendChild(el('p', { class: 'soft' }, b.join(' \u00b7 ')));
     var keep = c, q = pr.q; c = d; fields(q); c = keep; actJ(d, [y.pick ? ['Not this one', function () { save({ pid: y.id, pick: false }, this); }, '', 'Not this one: ' + (y.where || near2(y.each))] : ['Get this one', function () { if (!y.where) { pr.edit = 'new'; pr.q = pickForm(y); drawPj(); return; } pr.q = pickForm(y); keepPick.call(this); }, '', 'Get this one: ' + (y.where || near2(y.each))], ['Save', function () { save({ pid: y.id, price: q.price, pack: q.pack, url: q.url }, this); }, 'go'], ['Not there anymore', function () { save({ pid: y.id, gone: true }, this); }, 'link', 'Not there anymore: ' + (y.where || near2(y.each))]]);
   });
   if (pr.edit !== 'new' || pr.q.pick && !pr.q.pid) lookUp(c, x, pr);
   if (pr.edit === 'new' && pr.q.pick) { fields(pr.q, true); actJ(c, [['Save my pick', keepPick, 'go'], ['Never mind', function () { PJ.pr = null; drawPj(); }]]); }
-  else if (pr.edit === 'new') { fields(pr.q, true); c.appendChild(el('p', { class: 'hint' }, 'Get this one puts it on Shopping. Just save the price keeps it to compare.')); actJ(c, [['Get this one', keepPick, 'go'], ['Just save the price', function () { var q = pr.q; var was = low; save({ price: q.price, pack: q.pack, url: q.url, where: q.where, more: q.more, tap: q.tap }, this, function () { var each = Math.min.apply(null, pr.list.map(function (z) { return z.each; })); say(was === null ? 'Saved.' : each < was ? 'Cheaper by ' + near2(was - each) + ' each. That\'s your new best price.' : 'Saved. ' + near2(was) + ' is still the best price.'); }); }], ['Never mind', function () { pr.edit = ''; drawPj(); }]]); }
+  else if (pr.edit === 'new') { fields(pr.q, true); c.appendChild(el('p', { class: 'hint' }, 'Get this one puts it on Shopping. Just save the price keeps it to compare.')); actJ(c, [['Get this one', keepPick, 'go'], ['Just save the price', function () { var q = pr.q; var was = low; save({ price: q.price, pack: q.pack, url: q.url, where: q.where, more: q.more, tap: q.tap }, this, function () { var now = allOf(x, top3(x, pr.list)[0]); say(was === null ? 'Saved.' : now < was ? 'Cheaper by ' + near2(was - now) + '. That\'s your new best price.' : 'Saved. ' + near2(was) + ' is still the best price.'); }); }], ['Never mind', function () { pr.edit = ''; drawPj(); }]]); }
   else actJ(c, [['Add a price', function () { pr.edit = 'new'; pr.q = { pack: 1, tap: tapNo() }; drawPj(); }, 'go'], ['Close', function () { PJ.pr = null; drawPj(); }]]);
 }
 
